@@ -431,20 +431,20 @@ var sleepSync = (ms) => {
     while (new Date().getTime() < end) { /* do nothing */ }
   }
 
-function parseEval(){
+function snkEval(){
     if (arguments.length>0) {
        for(var i=0;i<arguments.length;i++){
             var arg=arguments[i];
             if(arg!==undefined&&arg!==null){
                 if (arg instanceof HTMLElement){
-                    _parseEval(arg);
+                    _snkEval(arg);
                 } else if(typeof arg ==="object" && !Array.isArray(arg)) {
-                    _parseEval(arg);
+                    _snkEval(arg);
                 }
             }
        }
     } else {
-        _parseEval();
+        _snkEval();
     }
 }
 
@@ -500,7 +500,7 @@ function prepElementInnerHtml(targetelem,htmlcontent) {
     }
 }
 
-function _parseEval(){
+function _snkEval(){
     var settings={};
     if (arguments.length==1&&arguments[0]!==undefined&&arguments[0]!==null) {
         if (arguments[0] instanceof HTMLElement){
@@ -622,6 +622,9 @@ function _parseEval(){
                 }
             }
             if(headers===undefined||headers===null) {
+                try {
+                    GlobalUniqueID=sse.session();
+                } catch (e){}
                 headers={"Cache-Control": "no-cache, no-store, max-age=0","Pragma":"no-cache","Global-Uid":GlobalUniqueID};
             }
             if(frmdata!==null||jsonref!==null) {
