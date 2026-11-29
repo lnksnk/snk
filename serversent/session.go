@@ -2,6 +2,7 @@ package serversent
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 )
@@ -11,6 +12,7 @@ type Session interface {
 	SessionID() string
 	Trigger(id string, event string, a ...any) error
 	Print(id string, event string, a ...any) error
+	Silent(id string, a ...any) error
 	Close() error
 	ProcessEvents() error
 }
@@ -70,12 +72,13 @@ func (s *session) ProcessEvents() (err error) {
 					didevt = true
 				}
 			}
-			if didevt {
-				didevt = false
-				t = t.Add(15 * time.Second)
-			}
-			if tn := time.Now(); tn.After(t) {
-				if err = s.Print("", "", "ping"); err != nil {
+			if tn := time.Now(); didevt || t.Before(tn) {
+				if didevt {
+					didevt = false
+					t = tn.Add(15 * time.Second)
+					continue
+				}
+				if err = s.Silent("", "ping"); err != nil {
 					return
 				}
 				t = tn.Add(15 * time.Second)
@@ -106,6 +109,21 @@ type session struct {
 	ssnctx *SSEContext
 }
 
+// Silent implements [Session].
+func (s *session) Silent(id string, a ...any) (err error) {
+	if sscn, ssnctx := s.sscn, s.ssnctx; sscn != nil && ssnctx != nil {
+		if id == "" {
+			id, _ = ssnctx.NextEventID()
+		}
+		if err = SseFSilent(sscn, id, a...); err == nil {
+			sscn.Flush()
+			return
+		}
+		return
+	}
+	return fmt.Errorf("invalid session %s", s.sseid)
+}
+
 // Trigger implements [Session].
 func (s *session) Trigger(id string, event string, a ...any) error {
 	if ssnctx := s.ssnctx; ssnctx != nil {
@@ -126,8 +144,9 @@ func (s *session) Print(id string, event string, d ...any) (err error) {
 			sscn.Flush()
 			return
 		}
+		return
 	}
-	return
+	return fmt.Errorf("invalid session %s", s.sseid)
 }
 
 // Context implements [Session].
