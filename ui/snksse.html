@@ -1,10 +1,11 @@
-<script type="module" defer>
-        import { SSESnk } from '[#ep-root#]snksse.js';
-        // Initialize with explicit custom server events you plan to receive
+<script type="module">
+import { SSESnk } from '[#ep-root#]snksse.js';
+// Initialize with explicit custom server events you plan to receive
 const sse = new SSESnk('', {
   customEvents: ["[#sse-events#]".split(",")],
   withCredentials: true
 });
+
 
 // 1. Listen to native lifecycle triggers
 sse.addEventListener('open', (e) => console.log('Connected to stream!', e.data));
@@ -28,11 +29,11 @@ sse.addEventListener('message', (e) => {
 });
 
 // 3. Setup Custom Events
-[#cntnt#]
+//[#cntnt#]//
 
 // 4. Spin up the connection
 sse.connect();
-
+window.sse=sse;
 // 5. Clean teardown when navigating away or logging out
 // sse.disconnect();
 </script>
