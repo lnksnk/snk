@@ -20,6 +20,7 @@ import (
 	"github.com/lnksnk/snk/mime"
 	"github.com/lnksnk/snk/parameters"
 	"github.com/lnksnk/snk/serve/fsserve"
+	"github.com/lnksnk/snk/serversent"
 	snksql "github.com/lnksnk/snk/sql"
 	_ "github.com/lnksnk/snk/sql/driver/mssql"
 	_ "github.com/lnksnk/snk/sql/driver/mysql"
@@ -52,6 +53,7 @@ func VmSetupRequestContext(ctx context.Context, sql snksql.SQLHandler, fs fs.Fil
 	vmr.Set("uuid", func() string { return uuid.NewV7().String() })
 	vmr.Set("uuid4", func() string { return uuid.NewV4().String() })
 	vmr.Set("uuid7", func() string { return uuid.NewV7().String() })
+	vmr.Set("params", params)
 }
 
 func main() {
@@ -201,6 +203,12 @@ func main() {
 			vmr.Set("hostip", func() string {
 				return r.Host
 			})
+			if globaluid := r.Header.Get("Global-Uid"); globaluid != "" {
+				vmr.Set("globaluid", globaluid)
+				vmr.Set("publish", func(event string, a ...any) {
+					serversent.PublishSSEContextEvent(globaluid, "", event, a...)
+				})
+			}
 			VmSetupRequestContext(r.Context(), snksql.InvokeSQLHandler(r.Context(), snksql.FormatQueryFunc(func(out io.Writer, name, driver, query string, a ...any) (err error) {
 				return sbkh.FormatQuery(vm, out, name, driver, query)
 			}), params), fsys, vmr, params, ua)
