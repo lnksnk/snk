@@ -311,7 +311,6 @@ func serveWsSse(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string,
 		return
 	}
 	served, err = serversent.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request, ssn serversent.Session) (err error) {
-		defer ssn.Close()
 		return srvsse.ServeSSE(fsstat, fsopen, path, params, ua, w, r, ssn)
 	})
 	return
