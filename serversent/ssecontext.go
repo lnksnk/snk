@@ -67,15 +67,15 @@ func (s *SSEContext) NextEvents(ssef func(se *sendEvent) bool) {
 	sei, sel := 0, len(events)
 	for sei < sel {
 		se := events[sei]
-		sei++
-		events = events[sei:]
+		events = events[sei+1:]
+		sel--
 		if !ssef(se) {
 			se.Close()
 			for sei < sel {
 				se = events[sei]
 				se.Close()
-				sei++
-				events = events[sei:]
+				events = events[sei+1:]
+				sel--
 			}
 			return
 		}
