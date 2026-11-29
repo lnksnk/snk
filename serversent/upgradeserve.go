@@ -52,17 +52,10 @@ func UpgradeAndServeContext(ctx context.Context, w http.ResponseWriter, r *http.
 				sseid:  sseid,
 				ssnctx: ssectx,
 			}
-			defer func() { _ = ssn.Close() }()
-			var ctxend, ctxcnl = context.WithCancelCause(ssn.Context())
-			go func() {
-				var sseerr error = context.Canceled
-				defer ctxcnl(sseerr)
-				sseerr = ssn.ProcessEvents()
+			defer func() {
+				ssn.Close()
 			}()
-			<-ctxend.Done()
-			if ctxerr := ctxend.Err(); ctxerr != nil && ctxerr != context.Canceled {
-				err = ctxerr
-			}
+			err = ssn.ProcessEvents()
 			return served, err
 		}
 	}
