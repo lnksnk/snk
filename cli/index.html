@@ -6,10 +6,21 @@
     <title>Lnk Snk</title>
     <w3css:/>
     <snk:/>
-    <snk:sse:/>
-    <htmx:/>
+    <snk:sse:>
+sse.addEventListener('testthis', (e) => {
+  //document.getElementById("result").innerText=e.data;
+  console.log(e.type,"->",e.data);
+});
+sse.addEventListener('testthat', (e) => {
+  document.getElementById("result").innerText=e.type+"-> "+e.data;
+});
+    </snk:sse:>
 </head>
 <body>
+  <text argv="argval">text content</text>
+    <div></div>
+    <button role="button" onclick="snkEval({'target':this,'url':'test.html?event=testthis'});"></button>
+    <button role="button" onclick="alert(sse.removeEvent('testthis'));">remove testthat</button>
     <div id="result"></div>
     {@hostip()@} {@uuid()@}
      <div class="w3-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
