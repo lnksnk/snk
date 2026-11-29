@@ -1,135 +1,277 @@
-/**
- * A clean wrapper around EventSource that relies on the browser's
- * native reconnection and automatic Last-Event-ID header handling.
- */
 export class SSESnk extends EventTarget {
   #url;
   #options;
   #eventSource = null;
-  #customEvents = [];
-  #sessionid=""
+  #sessionid = "";
   #lastEventId = ""; // Track the latest ID across manual reconnects
 
   #watchdogTimer = null;
   #pingTimeoutMs = 35000; // Must be > server ping interval (20s)
-  #retryCount = 0; //Track trety connecting during onerror
+  #retryCount = 0; // Track retry attempts during onerror
+
+  #subscriptions = new Map(); // Map<eventType, Set<{ listener, capture }>>
+  #boundHandlers = new Map(); // Map<eventType, wrapperFn>
+
+  static #INTERNAL_EVENTS = new Set([
+    "open",
+    "message",
+    "error",
+    "reconnecting",
+    "stale",
+    "close",
+    "ping",
+  ]);
 
   constructor(url, options = {}) {
     super();
     this.#url = url;
     this.#options = options;
-    this.#customEvents = options.customEvents || [];
+    if (options.pingTimeoutMs) {
+      this.#pingTimeoutMs = options.pingTimeoutMs;
+    }
+
+    // Optional: pre-register any events passed via constructor options
+    for (const eventName of options.customEvents || []) {
+      if (!SSESnk.#INTERNAL_EVENTS.has(eventName)) {
+        this.#subscriptions.set(eventName, new Set([{ listener: null, capture: false }]));
+      }
+    }
   }
 
   session() {
     return this.#sessionid;
   }
+
+  #getListenerKey(listener, options) {
+    const capture = typeof options === "boolean" ? options : Boolean(options?.capture);
+    return { listener, capture };
+  }
+
+  #findMatchingEntry(set, listener, options) {
+    const { capture } = this.#getListenerKey(listener, options);
+    for (const entry of set) {
+      if (entry.listener === listener && entry.capture === capture) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  removeEvent(type) {
+    if (SSESnk.#INTERNAL_EVENTS.has(type)) return false; 
+    if (this.#subscriptions.has(type)) {
+      const listenersSet = this.#subscriptions.get(type);
+      var rmvd = false
+      for (const entry of listenersSet) {
+          this.removeEventListener(type,entry.listener);
+          listenersSet.delete(entry)
+          rmvd=true
+      }
+      return rmvd;
+    }
+    return false;
+  }
+
+  addEventListener(type, listener, options) {
+    if (!listener) return;
+    super.addEventListener(type, listener, options);
+
+    if (SSESnk.#INTERNAL_EVENTS.has(type)) return;
+
+    if (!this.#subscriptions.has(type)) {
+      this.#subscriptions.set(type, new Set());
+    }
+
+    const listenersSet = this.#subscriptions.get(type);
+    if (this.#findMatchingEntry(listenersSet, listener, options)) return;
+
+    const entry = this.#getListenerKey(listener, options);
+    listenersSet.add(entry);
+    // Handle { once: true } automatic cleanup
+    if (typeof options === "object" && options?.once) {
+      super.addEventListener(
+        type,
+        () => this.#cleanupSubscription(type, entry),
+        { once: true, capture: entry.capture }
+      );
+    }
+
+    // Handle { signal: AbortSignal } automatic cleanup
+    if (typeof options === "object" && options?.signal) {
+      if (options.signal.aborted) {
+        this.#cleanupSubscription(type, entry);
+      } else {
+        options.signal.addEventListener(
+          "abort",
+          () => this.#cleanupSubscription(type, entry),
+          { once: true }
+        );
+      }
+    }
+
+    this.#syncEventSourceBinding(type);
+  }
+
+  removeEventListener(type, listener, options) {
+    if (!listener) return;
+    super.removeEventListener(type, listener, options);
+
+    if (SSESnk.#INTERNAL_EVENTS.has(type)) return;
+
+    const listenersSet = this.#subscriptions.get(type);
+    if (!listenersSet) return;
+
+    const entry = this.#findMatchingEntry(listenersSet, listener, options);
+    if (entry) {
+      this.#cleanupSubscription(type, entry);
+    }
+  }
+
+  #cleanupSubscription(type, entry) {
+    const listenersSet = this.#subscriptions.get(type);
+    if (!listenersSet) return;
+
+    listenersSet.delete(entry);
+
+    if (listenersSet.size === 0) {
+      this.#subscriptions.delete(type);
+      this.#syncEventSourceBinding(type);
+    }
+  }
+
+  #syncEventSourceBinding(type) {
+    if (!this.#eventSource) return;
+
+    const hasSubscribers = (this.#subscriptions.get(type)?.size || 0) > 0;
+    const isBound = this.#boundHandlers.has(type);
+
+    if (hasSubscribers && !isBound) {
+      const handler = (event) => {
+        this.#trackId(event);
+        this.#resetWatchdog();
+        this.#dispatchEvent(type, event);
+      };
+      this.#boundHandlers.set(type, handler);
+      this.#eventSource.addEventListener(type, handler);
+    } else if (!hasSubscribers && isBound) {
+      const handler = this.#boundHandlers.get(type);
+      this.#eventSource.removeEventListener(type, handler);
+      this.#boundHandlers.delete(type);
+    }
+  }
+
   /**
    * Opens the SSE connection.
    */
   connect() {
-    // Prevent duplicate connections if already open or actively retrying
     if (this.#eventSource) return;
 
-    // Build URL and attach lastEventId as a query param if we have one
     const targetUrl = new URL(this.#url, window.location.origin);
     if (this.#lastEventId) {
       targetUrl.searchParams.set("lastEventId", this.#lastEventId);
     }
 
     this.#eventSource = new EventSource(targetUrl.toString(), {
-      withCredentials: this.#options.withCredentials || false
+      withCredentials: this.#options.withCredentials || false,
     });
 
-    this.#eventSource.addEventListener("sessionid", (event) => {
-        console.log("sessionid",event.data)
-    });
-
+    if (this.#lastEventId) {
+      this.#parseEventId(this.#parseEventId)
+    }
     // Connection opened (also fires whenever a native retry succeeds)
-    this.#eventSource.onopen = (event) => {
+    this.#eventSource.onopen = () => {
+      this.#retryCount = 0;
       this.#resetWatchdog();
-      this.#dispatchEvent('open', { url: this.#url });
+      this.#dispatchEvent("open", { url: this.#url });
     };
 
     // Generic unnamed messages
     this.#eventSource.onmessage = (event) => {
       this.#trackId(event);
       this.#resetWatchdog();
-      this.#dispatchEvent('message', event);
+      if (event?.type && event?.type=="") {
+        if(event?.data && event?.data=="ping") {
+          console.log("server ping");
+          this.#trackId(event);
+          this.#resetWatchdog();
+          this.#dispatchEvent("ping", event);
+        }
+      }
+      this.#dispatchEvent("message", event);
     };
 
     // Named server heartbeat (event: ping)
     this.#eventSource.addEventListener("ping", (event) => {
       this.#trackId(event);
       this.#resetWatchdog();
-      // Optional: forward "ping" if UI wants to show a connection indicator
       this.#dispatchEvent("ping", event);
     });
 
+    // Bind all currently subscribed custom events
+    for (const type of this.#subscriptions.keys()) {
+      this.#syncEventSourceBinding(type);
+    }
+
     // Native error & retry handling
     this.#eventSource.onerror = () => {
-      // Guard in case disconnect() was called right as an error fired
       if (!this.#eventSource) return;
 
       const state = this.#eventSource.readyState;
 
       if (state === EventSource.CONNECTING) {
-        this.#retryCount = (this.#retryCount || 0) + 1;
-
-        // Keep the watchdog alive! If the browser's native retry hangs or stalls,
-        // the watchdog will step in and force a clean reconnect with ?lastEventId=...
+        this.#retryCount += 1;
         this.#resetWatchdog();
 
-        this.#dispatchEvent('reconnecting', {
+        this.#dispatchEvent("reconnecting", {
           attempt: this.#retryCount,
-          message: 'Connection lost. Browser retrying...',
+          message: "Connection lost. Browser retrying...",
         });
         return;
       }
 
-      // EventSource.CLOSED (2): Fatal HTTP status (401, 403, 404, 500 with wrong Content-Type)
-      // or browser aborted permanently.
+      // EventSource.CLOSED (2)
       this.#clearWatchdog();
-      this.#dispatchEvent('error', {
+      this.#dispatchEvent("error", {
         fatal: true,
         readyState: state,
-        message: 'SSE connection closed permanently by server or browser.',
+        message: "SSE connection closed permanently by server or browser.",
       });
       this.disconnect();
     };
   }
-  
+
   reconnect() {
     this.disconnect();
     this.connect();
   }
 
   #trackId(event) {
-    if (event.lastEventId) {
-      this.#parseeventid(event.lastEventId);
+    if (event?.lastEventId) {
+      this.#parseEventId(event.lastEventId);
       this.#lastEventId = event.lastEventId;
     }
   }
 
-  #parseeventid(eventid) {
-    if ((eventid=eventid!==undefined && eventid!==null && typeof eventid==="string"?eventid:"")!=="") {
-      if (eventid.lastIndexOf(":")>0){
-        var newsessionid=eventid.substring(0,eventid.lastIndexOf(":"));
-        if (newsessionid!=="" && this.#sessionid!==newsessionid) {
-          this.#sessionid=newsessionid;
-          this.#dispatchEvent("sessionid",newsessionid);
-        }
+  #parseEventId(eventId) {
+    if (typeof eventId !== "string" || eventId === "") return "";
+
+    const colonIndex = eventId.lastIndexOf(":");
+    if (colonIndex > 0) {
+      const newSessionId = eventId.substring(0, colonIndex);
+      if (newSessionId !== "" && this.#sessionid !== newSessionId) {
+        this.#sessionid = newSessionId;
+        this.#dispatchEvent("sessionid", newSessionId);
       }
     }
-    return eventid
+    return eventId;
   }
 
   #resetWatchdog() {
     this.#clearWatchdog();
     this.#watchdogTimer = setTimeout(() => {
       console.warn("SSE ping timeout: connection stale, reconnecting...");
-      this.#dispatchEvent("stale", new CustomEvent("stale"));
-      this.reconnect() // Force close and reconnect
+      this.#dispatchEvent("stale", new Event("stale"));
+      this.reconnect();
     }, this.#pingTimeoutMs);
   }
 
@@ -141,36 +283,31 @@ export class SSESnk extends EventTarget {
   }
 
   /**
-   * Helper to dispatch clean CustomEvents upstream.
+   * Helper to dispatch clean events upstream.
    */
   #dispatchEvent(type, detail) {
-    // 1. Safely parse lastEventId (fixed typo: lastEventId, and optional chaining in case detail is null)
-    const lastEventId = this.#parseeventid(detail?.lastEventId) ?? "";
-    
-    // 2. Always create a NEW MessageEvent (never re-dispatch the original `detail` object)
+    const lastEventId = detail?.lastEventId ?? this.#lastEventId ?? "";
+
     if (detail instanceof MessageEvent) {
       this.dispatchEvent(
         new MessageEvent(type, {
           data: detail.data,
-          lastEventId: lastEventId,
+          lastEventId,
           origin: detail.origin,
         })
       );
       return;
     }
-    
-    // 3. Always create a NEW Event for generic events like "open" or "error"
+
     if (detail instanceof Event) {
       this.dispatchEvent(new Event(type));
       return;
     }
-
-    // 4. For plain custom payloads, attach lastEventId inside detail (or use MessageEvent)
     this.dispatchEvent(
       new MessageEvent(type, {
-          data: detail,
-          lastEventId: lastEventId,
-        })
+        data: detail?.data ?? detail.data ?? detail,
+        lastEventId,
+      })
     );
   }
 
@@ -179,10 +316,11 @@ export class SSESnk extends EventTarget {
    */
   disconnect() {
     this.#clearWatchdog();
+    this.#boundHandlers.clear();
     if (this.#eventSource) {
       this.#eventSource.close();
       this.#eventSource = null;
-      this.#dispatchEvent('close', { message: 'Connection explicitly closed.' });
+      this.#dispatchEvent("close", { message: "Connection explicitly closed." });
     }
   }
 }
