@@ -222,9 +222,9 @@ func Eval[R any, P any, M any, O any](prgmtmplts snkio.Map[string, Template[P, M
 			var prvprint, prvprintln = SetVMprints[R](vmr, w)
 			if prvprint != nil && prvprintln != nil {
 				defer func() {
-					if vmset, _ := reflect.ValueOf(vm).Interface().(interface {
+					if vmset, _ := reflect.TypeAssert[interface {
 						Set(string, any)
-					}); vmset != nil {
+					}](reflect.ValueOf(vm)); vmset != nil {
 						vmset.Set("print", prvprint)
 						vmset.Set("println", prvprintln)
 					}
