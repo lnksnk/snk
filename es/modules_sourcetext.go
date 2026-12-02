@@ -519,12 +519,14 @@ func (module *SourceTextModuleRecord) GetExportedNames(callback func([]string), 
 		}
 		ch := make(chan struct{})
 		newCallback := func(names []string) {
+			nmch := map[string]bool{}
 			for _, n := range names {
-				if n != "default" {
-					// TODO check if n i exportedNames and don't include it
+				if n != "default" && !nmch[n] {
+					nmch[n] = true
 					exportedNames = append(exportedNames, n)
 				}
 			}
+			nmch = nil
 			close(ch)
 		}
 
