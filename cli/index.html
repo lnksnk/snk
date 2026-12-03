@@ -46,7 +46,7 @@ sse.addEventListener('testthat', (e) => {
 </div><%
 import { PI, add } from '/samplemath.js';
 //const { PI,add } = require('/samplemath.js');
-    print(add(3,5));
+    %>{@add(3,5)@} {@PI@}<%
     %><ul><%
     for(const fi of FS.List("/*.html")){
         %><li>{@fi.Path()@}</li><%
