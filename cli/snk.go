@@ -29,7 +29,7 @@ import (
 	_ "github.com/lnksnk/snk/sql/driver/sqlite"
 	snksqlfs "github.com/lnksnk/snk/sql/fs"
 	fst "github.com/lnksnk/snk/template/fs"
-	"github.com/lnksnk/snk/template/fs/fssobek"
+	"github.com/lnksnk/snk/template/fs/fses"
 	"github.com/lnksnk/snk/ui"
 	"github.com/lnksnk/snk/ui/db"
 	"github.com/lnksnk/snk/w3css"
@@ -42,7 +42,7 @@ import (
 )
 
 var fsys = fs.FSys()
-var sbkh = fssobek.SobekHandler(fsys) //fses.ESHandler(fsys)
+var sbkh = fses.ESHandler(fsys)
 
 func VmSetupRequestContext(ctx context.Context, sql snksql.SQLHandler, fs fs.FileSystem, vmr fst.RApi, params parameters.Parameters, ua useragent.UserAgent) {
 	vmr.Set("escape", map[string]any{"url": map[string]any{"path": url.PathEscape, "query": url.QueryEscape}, "html": html.EscapeString})
