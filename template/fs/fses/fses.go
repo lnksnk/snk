@@ -1,6 +1,7 @@
 package fses
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/lnksnk/snk/es"
@@ -80,6 +81,22 @@ func ESHandler(fss snkfs.FileSystem) fst.FSTHandler[*es.Runtime, *es.Program, es
 					return
 				}
 				result = resulta.Export()
+				if p, ok := result.(*es.Promise); ok {
+					switch p.State() {
+					case es.PromiseStateFulfilled:
+						return p.Result().Export(), nil
+					case es.PromiseStateRejected:
+						// Convert JS Error or thrown string into a Go error
+						if errObj, ok := p.Result().(*es.Object); ok {
+							if msg := errObj.Get("message"); msg != nil && !es.IsUndefined(msg) {
+								return nil, fmt.Errorf("js rejection: %s", msg.String())
+							}
+						}
+						return nil, fmt.Errorf("js rejection: %v", p.Result().Export())
+					default:
+						return nil, fmt.Errorf("promise remained pending (an event loop would be required)")
+					}
+				}
 				return
 			}
 			return

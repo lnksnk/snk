@@ -1,6 +1,7 @@
 package fssobek
 
 import (
+	"fmt"
 	"time"
 
 	snkfs "github.com/lnksnk/snk/fs"
@@ -81,6 +82,22 @@ func SobekHandler(fss snkfs.FileSystem) fst.FSTHandler[*sobek.Runtime, *sobek.Pr
 					return
 				}
 				result = resulta.Export()
+				if p, ok := result.(*sobek.Promise); ok {
+					switch p.State() {
+					case sobek.PromiseStateFulfilled:
+						return p.Result().Export(), nil
+					case sobek.PromiseStateRejected:
+						// Convert JS Error or thrown string into a Go error
+						if errObj, ok := p.Result().(*sobek.Object); ok {
+							if msg := errObj.Get("message"); msg != nil && !sobek.IsUndefined(msg) {
+								return nil, fmt.Errorf("js rejection: %s", msg.String())
+							}
+						}
+						return nil, fmt.Errorf("js rejection: %v", p.Result().Export())
+					default:
+						return nil, fmt.Errorf("promise remained pending (an event loop would be required)")
+					}
+				}
 				return
 			}
 			return
