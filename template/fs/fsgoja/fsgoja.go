@@ -112,7 +112,11 @@ func GojaHandler(fss snkfs.FileSystem) fst.FSTHandler[*goja.Runtime, *goja.Progr
 			}
 			return
 		})
-	}, fss, fst.ExecModuleFunc[*goja.Runtime, ModuleRecord, *goja.Object](execModule), fst.ExecDependantFunc[*goja.Runtime, ModuleRecord](execDependant))
+	}, fss, execModule, execDependant, delProgMod)
+
+}
+
+func delProgMod(path string, progmod fst.Template[*goja.Program, ModuleRecord]) {
 
 }
 

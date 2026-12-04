@@ -101,7 +101,11 @@ func ESHandler(fss snkfs.FileSystem) fst.FSTHandler[*es.Runtime, *es.Program, es
 			}
 			return
 		})
-	}, fss, fst.ExecModuleFunc[*es.Runtime, es.CyclicModuleRecord, *es.Object](execModule), fst.ExecDependantFunc[*es.Runtime, es.CyclicModuleRecord](execDependant))
+	}, fss, execModule, execDependant, delProgMod)
+
+}
+
+func delProgMod(path string, progmod fst.Template[*es.Program, es.CyclicModuleRecord]) {
 
 }
 
