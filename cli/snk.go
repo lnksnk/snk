@@ -169,9 +169,7 @@ func main() {
 	snksql.GlobalFormatQuery = snksql.FormatQueryFunc(func(out io.Writer, name, driver, query string, a ...any) (err error) {
 		var sqlfi fs.FileInfo
 		if sqlfi, err = snksqlfs.FSStat(name, driver, query, func(unmtchdpth string) {
-			/*if prgmtmplts := sbkh.ProgramModules(); prgmtmplts != nil && prgmtmplts.Exist(unmtchdpth) {
-				go prgmtmplts.Delete(unmtchdpth)
-			}*/
+			go sbkh.DelProgMod(unmtchdpth)
 		}, fsys); err == nil {
 			if f, _ := fsys.Open(sqlfi.Path()); f != nil {
 				defer f.Close()
