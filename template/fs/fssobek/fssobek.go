@@ -102,7 +102,11 @@ func SobekHandler(fss snkfs.FileSystem) fst.FSTHandler[*sobek.Runtime, *sobek.Pr
 			}
 			return
 		})
-	}, fss, fst.ExecModuleFunc[*sobek.Runtime, sobek.CyclicModuleRecord, *sobek.Object](execModule), fst.ExecDependantFunc[*sobek.Runtime, sobek.CyclicModuleRecord](execDependant))
+	}, fss, execModule, execDependant, delProgMod)
+
+}
+
+func delProgMod(path string, progmod fst.Template[*sobek.Program, sobek.CyclicModuleRecord]) {
 
 }
 
