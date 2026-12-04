@@ -21,6 +21,7 @@ type FSTHandler[R any, P any, M any, O any] interface {
 	FSTExecProgram[R, P, M, O]
 	FSTEval[R, P, M, O]
 	REval[R]
+	FSTDelProgMod[P, M]
 }
 
 type FSTHANDLER[R any, P any, M any, O any] struct {
@@ -33,7 +34,7 @@ type FSTHANDLER[R any, P any, M any, O any] struct {
 	FSTExecProgram[R, P, M, O]
 }
 
-func FSTPooledSyncHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execModule ExecModuleFunc[R, M, O], execDependant ExecDependantFunc[R, M]) FSTHandler[R, P, M, O] {
+func FSTPooledSyncHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execModule ExecModuleFunc[R, M, O], execDependant ExecDependantFunc[R, M], delProgMod DelProgModFunc[P, M]) FSTHandler[R, P, M, O] {
 	if execModule == nil {
 		execModule = func(vm R, mr M) (o O, err error) {
 			err = fmt.Errorf("excuting module not supported")
@@ -52,6 +53,9 @@ func FSTPooledSyncHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R]
 
 	sfthndlr = &FSTHANDLER[R, P, M, O]{execModule: execModule, execDependant: execDependant, fss: fss, vmpool: snkio.NewPool(newvm, cleanupvm), prgmtmplts: snkio.NewSyncMap[string, Template[P, M]](snkio.MapDeletedFunc[string, Template[P, M]](func(key string, value ...Template[P, M]) {
 		if len(value) >= 1 {
+			if delProgMod != nil {
+				delProgMod(key, value[0])
+			}
 			if clsed, _ := value[0].(io.Closer); clsed != nil {
 				clsed.Close()
 			}
@@ -64,7 +68,7 @@ func FSTPooledSyncHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R]
 	return sfthndlr
 }
 
-func FSTPooledHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execDependant ExecDependantFunc[R, M], execModule ExecModuleFunc[R, M, O]) FSTHandler[R, P, M, O] {
+func FSTPooledHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execDependant ExecDependantFunc[R, M], execModule ExecModuleFunc[R, M, O], delProgMod DelProgModFunc[P, M]) FSTHandler[R, P, M, O] {
 
 	if execModule == nil {
 		execModule = func(vm R, mr M) (o O, err error) {
@@ -83,6 +87,9 @@ func FSTPooledHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cl
 	var sfthndlr *FSTHANDLER[R, P, M, O]
 	sfthndlr = &FSTHANDLER[R, P, M, O]{execModule: execModule, execDependant: execDependant, fss: fss, vmpool: snkio.NewPool(newvm, cleanupvm), prgmtmplts: snkio.NewMap[string, Template[P, M]](snkio.MapDeletedFunc[string, Template[P, M]](func(key string, value ...Template[P, M]) {
 		if len(value) >= 1 {
+			if delProgMod != nil {
+				delProgMod(key, value[0])
+			}
 			if clsed, _ := value[0].(io.Closer); clsed != nil {
 				clsed.Close()
 			}
@@ -329,6 +336,13 @@ func (f *FSTHANDLER[R, P, M, O]) FormatQuery(vm any, out io.Writer, name, driver
 	return FSTFormatSql(f.prgmtmplts, f.Eval, vm, f.fss, f.fss, out, name, driver, query)
 }
 
+func (f *FSTHANDLER[R, P, M, O]) DelProgMod(path string) (err error) {
+	if prgrmtmplt := f.prgmtmplts; prgrmtmplt != nil && path != "" {
+		prgrmtmplt.Delete(path)
+	}
+	return err
+}
+
 type VMItem []any
 
 func (vi VMItem) Key() (key string) {
@@ -374,6 +388,18 @@ func (fstpgrmmdsfnc FSTProgramModulesFunc[P, M]) ProgramModules() snkio.Map[stri
 	var pgrmmod snkio.Map[string, Template[P, M]] = fstpgrmmdsfnc()
 	return pgrmmod
 }
+
+type FSTDelProgMod[R any, M any] interface {
+	DelProgMod(string) error
+}
+
+type FSTDelProgModFunc[P any, M any] func(string) error
+
+func (fstdelpm FSTDelProgModFunc[P, M]) DelProgMod(path string) error {
+	return fstdelpm(path)
+}
+
+type DelProgModFunc[P any, M any] func(string, Template[P, M])
 
 type FSTCompileProgram[R any, P any, M any, O any] interface {
 	CompileProgram(cde snkio.BufferWriter, rootfi snkfs.FileInfo, dependensies map[string]time.Time) (prgm P, modrec M, err error)
