@@ -49,7 +49,7 @@ func ReceiveServeContext(ctx context.Context, path string, lasteventid string, h
 	return
 }
 
-func ReceiveServerEventsContext(ctx context.Context, path string, httpc *http.Client) func(func(Event) bool) {
+func ReceiveServeEventsContext(ctx context.Context, path string, httpc *http.Client) func(func(Event) bool) {
 	return func(f func(Event) bool) {
 		var evt struct {
 			id    string
