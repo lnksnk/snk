@@ -39,7 +39,9 @@ type EventData interface {
 
 type EventDataFunc func() snkio.BufferReader
 
-func (evtdtaf EventDataFunc) Data() snkio.BufferReader
+func (evtdtaf EventDataFunc) Data() snkio.BufferReader {
+	return evtdtaf()
+}
 
 type EventError interface {
 	Err() error
