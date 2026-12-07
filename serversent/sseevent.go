@@ -6,11 +6,59 @@ import (
 	snkio "github.com/lnksnk/snk/io"
 )
 
+type Event interface {
+	Id() string
+	Event() string
+	Data() snkio.BufferReader
+	Err() error
+}
+
+type EventID interface {
+	Id() string
+}
+
+type EventIdFunc func() string
+
+func (evtidf EventIdFunc) Id() string {
+	return evtidf()
+}
+
+type EventEvent interface {
+	Event() string
+}
+
+type EventEventFunc func() string
+
+func (evtevtf EventEventFunc) Event() string {
+	return evtevtf()
+}
+
+type EventData interface {
+	Data() snkio.BufferReader
+}
+
+type EventDataFunc func() snkio.BufferReader
+
+func (evtdtaf EventDataFunc) Data() snkio.BufferReader
+
+type EventError interface {
+	Err() error
+}
+
+type EventErrorFunc func() error
+
+func (evterrf EventErrorFunc) Err() error {
+	return evterrf()
+}
+
+type EventFunc func(id, event string, retryms int, data snkio.BufferReader) error
+
 type sendEvent struct {
 	event    string
 	buf      snkio.BufferWriter
 	id       string
 	createat time.Time
+	retry    int
 }
 
 func (se *sendEvent) Close() (err error) {
