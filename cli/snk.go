@@ -54,6 +54,9 @@ func VmSetupRequestContext(ctx context.Context, sql snksql.SQLHandler, fs fs.Fil
 	vmr.Set("uuid4", func() string { return uuid.NewV4().String() })
 	vmr.Set("uuid7", func() string { return uuid.NewV7().String() })
 	vmr.Set("params", params)
+	vmr.Set("SSE", func(url string) func(func(serversent.Event) bool) {
+		return serversent.ReceiveServeEventsContext(ctx, url, nil)
+	})
 }
 
 func main() {

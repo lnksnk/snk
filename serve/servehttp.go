@@ -13,16 +13,17 @@ import (
 	"github.com/lnksnk/snk/serversent"
 	"github.com/lnksnk/snk/useragent"
 	"github.com/lnksnk/snk/websocket"
+	"github.com/lnksnk/snk/websocket/ws"
 )
 
 type ServerWS interface {
-	ServeWS(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request) (err error)
+	ServeWS(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error)
 }
 
-type ServeWSFunc func(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request) (err error)
+type ServeWSFunc func(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error)
 
-func (sws ServeWSFunc) ServeWS(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request) (err error) {
-	return sws(path, params, ua, w, r)
+func (sws ServeWSFunc) ServeWS(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error) {
+	return sws(path, params, ua, w, r, ws)
 }
 
 type ServeSSE interface {
@@ -156,7 +157,7 @@ func ServeHttp(a ...any) (hndlr http.Handler, err error) {
 		})
 	}
 	if srvws == nil {
-		srvws = ServeWSFunc(func(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request) (err error) {
+		srvws = ServeWSFunc(func(path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error) {
 			return fmt.Errorf("websockets not supported")
 		})
 	}
@@ -279,8 +280,8 @@ func serveWsSse(path string, ua useragent.UserAgent, srvws ServerWS, srvsse Serv
 	var params = parameters.NewParameters()
 	defer params.ClearAll()
 	parameters.LoadParametersFromUrlValues(params, r.URL.Query())
-	if served, err = websocket.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
-		return srvws.ServeWS(path, params, ua, w, r)
+	if served, err = websocket.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) error {
+		return srvws.ServeWS(path, params, ua, w, r, ws)
 	}); served {
 		return
 	}
