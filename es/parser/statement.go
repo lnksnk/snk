@@ -699,6 +699,9 @@ func (self *_parser) parseForOrForInStatement() ast.Statement {
 	forAwait := self.token == token.AWAIT && self.scope.inAsync
 	if forAwait {
 		self.next()
+		// for await suspends module evaluation just like await, so a
+		// top-level loop makes this a module with top-level await.
+		self.markTopLevelAwait()
 	}
 	self.expect(token.LEFT_PARENTHESIS)
 
@@ -773,10 +776,6 @@ func (self *_parser) parseForOrForInStatement() ast.Statement {
 			}
 		} else {
 			var expr ast.Expression
-			letIdx := file.Idx(0)
-			if self.token == token.LET {
-				letIdx = self.idx
-			}
 			if forAwait && self.token == token.ASYNC {
 				// 'async of' is only a valid for-of head in for-await
 				var state parserState
@@ -796,9 +795,6 @@ func (self *_parser) parseForOrForInStatement() ast.Statement {
 				self.next()
 				forIn = true
 			} else if self.token == token.IDENTIFIER && self.literal == "of" {
-				if letIdx != 0 {
-					self.error(letIdx, "The left-hand side of a for-of loop may not start with 'let'")
-				}
 				self.next()
 				forOf = true
 			}
