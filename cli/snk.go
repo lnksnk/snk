@@ -188,9 +188,7 @@ func main() {
 
 	var hndlr http.Handler
 	hndlr, _ = fsserve.ServeHttp(fsys, fsys, func(path string) {
-		/*if prgmtmplts := sbkh.ProgramModules(); prgmtmplts != nil && prgmtmplts.Exist(path) {
-			go prgmtmplts.Delete(path)
-		}*/
+		go sbkh.DelProgMod(path)
 	}, fsserve.ServeSTDFunc(func(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, mimeinfo mime.MimeInfo, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request) (err error) {
 		var f fs.File
 		if f, err = fsopen.Open(fi.Path()); f != nil {
@@ -217,13 +215,21 @@ func main() {
 		return
 	}), fsserve.UTF8Ext(".html"), fsserve.UTF8Ext(".js"), fsserve.UTF8Ext(".css"), fsserve.UTF8Ext(".json"), fsserve.UTF8Ext(".m3u"))
 	for _, ln := range lstnrs {
-		go snknet.ServeHttp(ln, hndlr) //http.Serve(ln, hndlr)
+		go snknet.ServeHttp(ln, hndlr)
 	}
 	<-quit
+	clsdln := false
 	for _, ln := range lstnrs {
+		if !clsdln {
+			clsdln = true
+		}
 		ln.Close()
+	}
+	if clsdln {
+		fmt.Println("stopped listeners")
 	}
 	for _, cndef := range snksql.ConnDefinitions() {
 		snksql.CloseConnDef(cndef)
+		fmt.Println("closed db connection ->", cndef)
 	}
 }
