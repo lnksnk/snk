@@ -15,6 +15,9 @@ import (
 	"github.com/lnksnk/snk/useragent/internal"
 )
 
+// github.com/medama-io/go-useragent
+// at the time of this port the go-useragent was an MIT Licence
+
 var (
 	once   sync.Once
 	parser *Parser
