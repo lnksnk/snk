@@ -71,16 +71,6 @@ func (w *wssocket) RequestHeader() (rqsthdr http.Header) {
 	panic("unimplemented")
 }
 
-// BPrint implements [snkws.WSSocket].
-func (w *wssocket) BPrint(a ...any) (err error) {
-	panic("unimplemented")
-}
-
-// BPrintln implements [snkws.WSSocket].
-func (w *wssocket) BPrintln(a ...any) (err error) {
-	panic("unimplemented")
-}
-
 // Close implements [snkws.WSSocket].
 func (w *wssocket) Close() error {
 	wsconn := w.wsconn
