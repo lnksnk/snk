@@ -99,11 +99,25 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 		lck.RLock()
 		defer lck.RUnlock()
 		bfts, _ := WriterBuffer(a...)
-		if bfts != nil {
+		if bfts == nil {
 			return
 		}
-		var cntnbts = []byte(bfts.String())
-		bfts.Close()
+
+		defer bfts.Close()
+		if bfts.Empty() || bfts.Size() > b.Size() {
+			return
+		}
+		var bfbts, _ = bfts.(*bufferwriter)
+		var cntnbts []byte
+
+		for bfi := range bfbts.btswtrs {
+			cntnbts = append(cntnbts, bfbts.btswtrs[bfi].Bytes()...)
+		}
+
+		if btsw := bfbts.btsw; btsw != nil {
+			cntnbts = append(cntnbts, btsw.Bytes()...)
+		}
+
 		var cnti, cntl = 0, len(cntnbts)
 		if cntl == 0 {
 			return
