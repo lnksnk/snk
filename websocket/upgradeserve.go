@@ -16,11 +16,11 @@ type Session interface {
 	ReadRune() (r rune, size int, err error)
 }
 
-type ServeWSContextFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) error
+type ServeWSContextFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSocket) error
 
 func UpgradeAndServeContext(ctx context.Context, w http.ResponseWriter, r *http.Request, servews ServeWSContextFunc) (served bool, err error) {
 	if served = strings.Contains(r.Header.Get("Connection"), "Upgrade") && strings.Contains(r.Header.Get("Upgrade"), "websocket"); served {
-		var webs ws.WSSocket
+		var webs ws.WSocket
 		if webs, err = ws.WSUpgrade(w, r, nil); err != nil {
 			return
 		}
