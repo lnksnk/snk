@@ -588,3 +588,35 @@ var GlobalMemFile = snkio.NewMap[string, MemFile]()
 
 // Global FileSystem MapRoot [snkio.Map]
 var GlobalFSMapRoot = snkio.NewMap[string, MapFileSystem]()
+
+var EmptyFileSystem FileSystem = struct {
+	StatFileInfoFunc
+	SetFileSystemFunc
+	AppendFileSystemFunc
+	OpenFileSystemFunc
+	ReadDirFileSystemFunc
+	ListFileSystemFunc
+	MapFileSystemFunc
+}{
+	StatFileInfoFunc: func(name string) (FileInfo, error) {
+		return nil, fs.ErrClosed
+	},
+	SetFileSystemFunc: func(s string, a ...any) error {
+		return fs.ErrClosed
+	},
+	AppendFileSystemFunc: func(s string, a ...any) error {
+		return fs.ErrClosed
+	},
+	OpenFileSystemFunc: func(s string) (File, error) {
+		return nil, fs.ErrClosed
+	},
+	ReadDirFileSystemFunc: func(s string) ([]DirEntry, error) {
+		return nil, fs.ErrClosed
+	},
+	ListFileSystemFunc: func(s string) ([]FileInfo, error) {
+		return nil, fs.ErrClosed
+	},
+	MapFileSystemFunc: func(fsroot, fslocalroot string) (err error) {
+		return fs.ErrClosed
+	},
+}
