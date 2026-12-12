@@ -19,12 +19,12 @@ import (
 )
 
 type ServerWS interface {
-	ServeWS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error)
+	ServeWS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error)
 }
 
-type ServeWSFunc func(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error)
+type ServeWSFunc func(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error)
 
-func (sws ServeWSFunc) ServeWS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error) {
+func (sws ServeWSFunc) ServeWS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error) {
 	return sws(fsstat, fsopen, path, params, ua, w, r, ws)
 }
 
@@ -183,7 +183,7 @@ func ServeHttp(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, pathnotfound 
 		})
 	}
 	if srvws == nil {
-		srvws = ServeWSFunc(func(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) (err error) {
+		srvws = ServeWSFunc(func(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error) {
 			return fmt.Errorf("websockets not supported")
 		})
 	}
@@ -306,7 +306,7 @@ func serveWsSse(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string,
 	var params = parameters.NewParameters()
 	defer params.ClearAll()
 	parameters.LoadParametersFromUrlValues(params, r.URL.Query())
-	if served, err = websocket.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSSocket) error {
+	if served, err = websocket.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSocket) error {
 		return srvws.ServeWS(fsstat, fsopen, path, params, ua, w, r, ws)
 	}); served {
 		return

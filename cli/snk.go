@@ -20,6 +20,7 @@ import (
 	"github.com/lnksnk/snk/mime"
 	"github.com/lnksnk/snk/parameters"
 	"github.com/lnksnk/snk/serve/fsserve"
+	"github.com/lnksnk/snk/serve/session"
 	"github.com/lnksnk/snk/serversent"
 	snksql "github.com/lnksnk/snk/sql"
 	_ "github.com/lnksnk/snk/sql/driver/mssql"
@@ -198,19 +199,41 @@ func main() {
 		}
 		return
 	}), fsserve.ServeUTFFunc(func(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, mimeinfo mime.MimeInfo, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request) (err error) {
+		var ssn session.Session
+		defer func() {
+			if ssn != nil {
+				ssn.Close()
+			}
+		}()
 		fst.ServeHTTP(sbkh, w, r, fi, fsstat, fsopen, func(vm any, vmr fst.RApi, r *http.Request, vmsetup func(fst.RApi, ...fst.VMItem)) {
 			vmr.Set("hostip", func() string {
 				return r.Host
 			})
-			if globaluid := r.Header.Get("Global-Uid"); globaluid != "" {
+			globaluid := r.Header.Get("Global-Uid")
+			if globaluid != "" {
 				vmr.Set("globaluid", globaluid)
 				vmr.Set("publish", func(event string, a ...any) {
 					serversent.PublishSSEContextEvent(globaluid, "", event, a...)
 				})
 			}
-			VmSetupRequestContext(r.Context(), snksql.InvokeSQLHandler(r.Context(), snksql.FormatQueryFunc(func(out io.Writer, name, driver, query string, a ...any) (err error) {
+			var sqlhndlr = snksql.InvokeSQLHandler(r.Context(), snksql.FormatQueryFunc(func(out io.Writer, name, driver, query string, a ...any) (err error) {
 				return sbkh.FormatQuery(vm, out, name, driver, query)
-			}), params), fsys, vmr, params, ua)
+			}), params)
+			ssn = session.InvokeSession(globaluid, sqlhndlr, fsys, params, ua, snkio.PrintFunc(func(a ...any) (perr error) {
+				if w != nil {
+					_, perr = snkio.Fprint(w, a...)
+				}
+				return
+			}), snkio.PrintlnFunc(func(a ...any) (perr error) {
+				if w != nil {
+					_, perr = snkio.Fprintln(w, a...)
+				}
+				return
+			}))
+			if vmr != nil {
+				vmr.Set("req", ssn)
+			}
+			VmSetupRequestContext(r.Context(), sqlhndlr, fsys, vmr, params, ua)
 		})
 		return
 	}), fsserve.UTF8Ext(".html"), fsserve.UTF8Ext(".js"), fsserve.UTF8Ext(".css"), fsserve.UTF8Ext(".json"), fsserve.UTF8Ext(".m3u"))

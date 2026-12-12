@@ -41,13 +41,23 @@ func (f *FSServer) ReadRunes() func(rune, error) bool {
 }
 
 // Serve implements an anonymous interface.
-func (f *FSServer) Serve(w io.Writer, r io.Reader) {
-	panic("unimplemented")
+func (f *FSServer) Serve(path string, w io.Writer, r io.Reader, a ...any) (err error) {
+	if path == "" {
+		path = "/"
+	}
+	if path[0] != '/' {
+		path = "/" + path
+	}
+	return
 }
 
 // ServeStd implements an anonymous interface.
-func (f *FSServer) ServeStd(stdout *os.File, stdin *os.File, stderr *os.File) {
-
+func (f *FSServer) ServeStd(stdout *os.File, stdin *os.File, stderr *os.File, a ...any) {
+	if err := f.Serve("", stdout, stdin); err != nil {
+		if stderr != nil {
+			stderr.WriteString(err.Error())
+		}
+	}
 }
 
 func ServeFS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, pathnotfound func(string), a ...any) (hndlr interface {
@@ -55,8 +65,8 @@ func ServeFS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, pathnotfound fu
 	Println(a ...any) error
 	Flush() error
 	ReadRunes() func(rune, error) bool
-	Serve(w io.Writer, r io.Reader)
-	ServeStd(stdout *os.File, stdin *os.File, stderr *os.File)
+	Serve(path string, w io.Writer, r io.Reader, a ...any) error
+	ServeStd(stdout *os.File, stdin *os.File, stderr *os.File, a ...any)
 }, err error) {
 	return &FSServer{}, nil
 }
