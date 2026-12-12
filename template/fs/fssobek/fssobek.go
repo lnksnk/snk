@@ -13,8 +13,8 @@ import (
 	"github.com/grafana/sobek/parser"
 )
 
-func SobekHandler(fss snkfs.FileSystem) fst.FSTHandler[*sobek.Runtime, *sobek.Program, sobek.CyclicModuleRecord, *sobek.Object] {
-	return fst.FSTPooledSyncHandler(func() (r *sobek.Runtime) {
+func SobekHandler(fss snkfs.FileSystem, synced ...bool) fst.FSTHandler[*sobek.Runtime, *sobek.Program, sobek.CyclicModuleRecord, *sobek.Object] {
+	return fst.FSTPooledHandler(len(synced) > 0 && synced[0], func() (r *sobek.Runtime) {
 		r = sobek.New()
 		return r
 	}, func(r *sobek.Runtime) *sobek.Runtime {

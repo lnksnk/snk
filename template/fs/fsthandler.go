@@ -34,7 +34,7 @@ type FSTHANDLER[R any, P any, M any, O any] struct {
 	FSTExecProgram[R, P, M, O]
 }
 
-func FSTPooledSyncHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execModule ExecModuleFunc[R, M, O], execDependant ExecDependantFunc[R, M], delProgMod DelProgModFunc[P, M]) FSTHandler[R, P, M, O] {
+func FSTPooledHandler[R any, P any, M any, O any](synced bool, newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execModule ExecModuleFunc[R, M, O], execDependant ExecDependantFunc[R, M], delProgMod DelProgModFunc[P, M]) FSTHandler[R, P, M, O] {
 	if execModule == nil {
 		execModule = func(vm R, mr M) (o O, err error) {
 			err = fmt.Errorf("excuting module not supported")
@@ -51,50 +51,32 @@ func FSTPooledSyncHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R]
 
 	var sfthndlr *FSTHANDLER[R, P, M, O]
 
-	sfthndlr = &FSTHANDLER[R, P, M, O]{execModule: execModule, execDependant: execDependant, fss: fss, vmpool: snkio.NewPool(newvm, cleanupvm), prgmtmplts: snkio.NewSyncMap[string, Template[P, M]](snkio.MapDeletedFunc[string, Template[P, M]](func(key string, value ...Template[P, M]) {
-		if len(value) >= 1 {
-			if delProgMod != nil {
-				delProgMod(key, value[0])
+	var prgmtmplts snkio.Map[string, Template[P, M]]
+	if synced {
+		prgmtmplts = snkio.NewSyncMap[string, Template[P, M]](snkio.MapDeletedFunc[string, Template[P, M]](func(key string, value ...Template[P, M]) {
+			if len(value) >= 1 {
+				if delProgMod != nil {
+					delProgMod(key, value[0])
+				}
+				if clsed, _ := value[0].(io.Closer); clsed != nil {
+					clsed.Close()
+				}
 			}
-			if clsed, _ := value[0].(io.Closer); clsed != nil {
-				clsed.Close()
+		}))
+	} else {
+		prgmtmplts = snkio.NewMap[string, Template[P, M]](snkio.MapDeletedFunc[string, Template[P, M]](func(key string, value ...Template[P, M]) {
+			if len(value) >= 1 {
+				if delProgMod != nil {
+					delProgMod(key, value[0])
+				}
+				if clsed, _ := value[0].(io.Closer); clsed != nil {
+					clsed.Close()
+				}
 			}
-		}
-	}))}
-
-	if setupfsthander != nil {
-		setupfsthander(sfthndlr)
-	}
-	return sfthndlr
-}
-
-func FSTPooledHandler[R any, P any, M any, O any](newvm snkio.PoolNewFunc[R], cleanupvm snkio.PoolCleanupFunc[R], setupfsthander func(*FSTHANDLER[R, P, M, O]), fss fs.FileSystem, execDependant ExecDependantFunc[R, M], execModule ExecModuleFunc[R, M, O], delProgMod DelProgModFunc[P, M]) FSTHandler[R, P, M, O] {
-
-	if execModule == nil {
-		execModule = func(vm R, mr M) (o O, err error) {
-			err = fmt.Errorf("excuting module not supported")
-			return
-		}
-	}
-
-	if execDependant == nil {
-		execDependant = func(vm R, mr M) (err error) {
-			err = fmt.Errorf("excuting dependant module not supported")
-			return
-		}
+		}))
 	}
 
-	var sfthndlr *FSTHANDLER[R, P, M, O]
-	sfthndlr = &FSTHANDLER[R, P, M, O]{execModule: execModule, execDependant: execDependant, fss: fss, vmpool: snkio.NewPool(newvm, cleanupvm), prgmtmplts: snkio.NewMap[string, Template[P, M]](snkio.MapDeletedFunc[string, Template[P, M]](func(key string, value ...Template[P, M]) {
-		if len(value) >= 1 {
-			if delProgMod != nil {
-				delProgMod(key, value[0])
-			}
-			if clsed, _ := value[0].(io.Closer); clsed != nil {
-				clsed.Close()
-			}
-		}
-	}))}
+	sfthndlr = &FSTHANDLER[R, P, M, O]{execModule: execModule, execDependant: execDependant, fss: fss, vmpool: snkio.NewPool(newvm, cleanupvm), prgmtmplts: prgmtmplts}
 
 	if setupfsthander != nil {
 		setupfsthander(sfthndlr)

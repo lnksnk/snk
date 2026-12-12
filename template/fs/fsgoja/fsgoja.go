@@ -12,8 +12,8 @@ import (
 	fst "github.com/lnksnk/snk/template/fs"
 )
 
-func GojaHandler(fss snkfs.FileSystem) fst.FSTHandler[*goja.Runtime, *goja.Program, ModuleRecord, *goja.Object] {
-	return fst.FSTPooledSyncHandler(func() (r *goja.Runtime) {
+func GojaHandler(fss snkfs.FileSystem, synced ...bool) fst.FSTHandler[*goja.Runtime, *goja.Program, ModuleRecord, *goja.Object] {
+	return fst.FSTPooledHandler(len(synced) > 0 && synced[0], func() (r *goja.Runtime) {
 		r = goja.New()
 		return r
 	}, func(r *goja.Runtime) *goja.Runtime {

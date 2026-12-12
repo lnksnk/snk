@@ -12,8 +12,8 @@ import (
 	fst "github.com/lnksnk/snk/template/fs"
 )
 
-func ESHandler(fss snkfs.FileSystem) fst.FSTHandler[*es.Runtime, *es.Program, es.CyclicModuleRecord, *es.Object] {
-	return fst.FSTPooledSyncHandler(func() (r *es.Runtime) {
+func ESHandler(fss snkfs.FileSystem, synced ...bool) fst.FSTHandler[*es.Runtime, *es.Program, es.CyclicModuleRecord, *es.Object] {
+	return fst.FSTPooledHandler(len(synced) > 0 && synced[0], func() (r *es.Runtime) {
 		r = es.New()
 		return r
 	}, func(r *es.Runtime) *es.Runtime {
