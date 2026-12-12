@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"time"
 
 	snkfs "github.com/lnksnk/snk/fs"
@@ -19,6 +20,7 @@ type Template[P any, M any] interface {
 	Valid(fstat snkfs.StatFileSystem) (valid bool)
 	Eval(evalcntnt EvalContentFunc, evalprgmormod EvalProgramModuleFunc[P, M]) (result any, err error)
 	Close() error
+	Sync() (exist bool, err error)
 }
 
 type CompileCodeFunc[P any, M any] func(cde snkio.BufferWriter, rootfi snkfs.FileInfo, dependensies map[string]time.Time) (prgm P, modrec M, err error)
@@ -31,46 +33,69 @@ type prgrmtmplt[P any, M any] struct {
 	modrec    M
 	snkfs.FileInfo
 	dependants map[string]time.Time
+	templates  snkio.Map[string, Template[P, M]]
+	sncprgtmp  func() (exist bool, err error)
 }
 
+// Content implements [Template]
 func (pt *prgrmtmplt[P, M]) Content() *snkio.BufferWriter {
 	return &pt.cntnt
 }
+
+// Program implements [Template]
 func (pt *prgrmtmplt[P, M]) Program() P {
 	return pt.pgrm
 }
+
+// Module implements [Template]
 func (pt *prgrmtmplt[P, M]) Module() M {
 	return pt.modrec
 }
 
+// Sync implements [Template]
+func (pt *prgrmtmplt[P, M]) Sync() (exist bool, err error) {
+	if sncprgtmp := pt.sncprgtmp; sncprgtmp != nil {
+		return sncprgtmp()
+	}
+	return
+}
+
+// Name implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Name() string {
 	return pt.FileInfo.Name()
 }
 
+// Path implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Path() string {
 	return pt.FileInfo.Path()
 }
 
+// Root implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Root() string {
 	return pt.FileInfo.Root()
 }
 
+// Base implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Base() string {
 	return pt.FileInfo.Base()
 }
 
+// IsDir implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) IsDir() bool {
 	return pt.FileInfo.IsDir()
 }
 
+// Mode implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Mode() fs.FileMode {
 	return pt.FileInfo.Mode()
 }
 
+// Sys implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Sys() any {
 	return pt.FileInfo.Sys()
 }
 
+// Size implements [snkfs.FileInfo]
 func (pt *prgrmtmplt[P, M]) Size() int64 {
 	return pt.FileInfo.Size()
 }
@@ -137,12 +162,33 @@ func (pt *prgrmtmplt[P, M]) Eval(evalcntnt EvalContentFunc, evalprgmormod EvalPr
 }
 
 func (pt *prgrmtmplt[P, M]) Close() (err error) {
-	cntnt := pt.cntnt
+	pt.sncprgtmp = nil
+	cntnt, tmplts := pt.cntnt, pt.templates
 	pt.cntnt = nil
+	pt.templates = nil
 	if cntnt != nil {
 		cntnt.Close()
 	}
+	if tmplts != nil {
+		synctmpltpath(pt.Path(), tmplts)
+	}
 	return
+}
+
+func synctmpltpath[P any, M any](path string, tmplts snkio.Map[string, Template[P, M]]) {
+	var ppt *prgrmtmplt[P, M]
+	wg := &sync.WaitGroup{}
+	tmplts.Range(func(key string, value Template[P, M]) bool {
+		if ppt, _ = value.(*prgrmtmplt[P, M]); ppt != nil {
+			if mtchd := ppt.matched; len(mtchd) > 0 {
+				if _, ok := mtchd[path]; ok {
+					wg.Go(func() { value.Sync() })
+				}
+			}
+		}
+		return true
+	})
+	wg.Wait()
 }
 
 type EvalContentFunc func(cntnt snkio.BufferWriter) (wrterr error)
@@ -254,6 +300,10 @@ func EvalTemplate[P any, M any](
 	return
 }
 
+func swap[T any](a, b *T) {
+	*a, *b = *b, *a
+}
+
 func LoadTempate[P any, M any](templates snkio.Map[string, Template[P, M]], storetemplate bool, compile CompileCodeFunc[P, M], rtfi snkfs.FileInfo, fstat snkfs.StatFileSystem, fsopen snkfs.OpenFileSystem, a ...any) (tmpltsrc Template[P, M], err error) {
 	var rscntnt, _ = snkio.WriterBuffer()
 	defer rscntnt.Close()
@@ -268,10 +318,28 @@ func LoadTempate[P any, M any](templates snkio.Map[string, Template[P, M]], stor
 	if err = FParseCbaseFS(cntnt, cde, rtfi, rscntnt); err == nil {
 		var prgm P
 		var modrec M
+		var pt *prgrmtmplt[P, M]
+		var sncprgtmp = func() (exits bool, err error) {
+			var ptpth = pt.Path()
+			if ptpth != "" {
+				if rtfi, err = fstat.Stat(ptpth); err != nil {
+					templates.Delete(ptpth)
+					return
+				}
+				if tmpltsrc, err = LoadTempate(templates, storetemplate, compile, rtfi, fstat, fsopen); err != nil {
+					ptswp, _ := tmpltsrc.(*prgrmtmplt[P, M])
+					swap(pt, ptswp)
+					exits = true
+				}
+				return
+			}
+			return
+		}
 		if !cde.Empty() {
 			var dependants = map[string]time.Time{}
 			if prgm, modrec, err = compile(cde, rtfi, dependants); err == nil {
-				tmpltsrc = &prgrmtmplt[P, M]{unmatched: unmatched, matched: matched, dependants: dependants, cntnt: cntnt, pgrm: prgm, modrec: modrec, FileInfo: snkfs.GenFileInfo(rtfi.Path(), rtfi.Base(), rtfi.Size(), rtfi.IsDir(), rtfi.ModTime())}
+				pt = &prgrmtmplt[P, M]{templates: templates, sncprgtmp: sncprgtmp, unmatched: unmatched, matched: matched, dependants: dependants, cntnt: cntnt, pgrm: prgm, modrec: modrec, FileInfo: snkfs.GenFileInfo(rtfi.Path(), rtfi.Base(), rtfi.Size(), rtfi.IsDir(), rtfi.ModTime())}
+				tmpltsrc = pt
 				if storetemplate {
 					templates.Store(rtfi.Path(), tmpltsrc)
 				}
@@ -280,7 +348,8 @@ func LoadTempate[P any, M any](templates snkio.Map[string, Template[P, M]], stor
 			cntnt.Close()
 			return
 		}
-		tmpltsrc = &prgrmtmplt[P, M]{unmatched: unmatched, matched: matched, dependants: nil, cntnt: cntnt, pgrm: prgm, modrec: modrec, FileInfo: snkfs.GenFileInfo(rtfi.Path(), rtfi.Base(), rtfi.Size(), rtfi.IsDir(), rtfi.ModTime())}
+		pt = &prgrmtmplt[P, M]{templates: templates, sncprgtmp: sncprgtmp, unmatched: unmatched, matched: matched, dependants: nil, cntnt: cntnt, pgrm: prgm, modrec: modrec, FileInfo: snkfs.GenFileInfo(rtfi.Path(), rtfi.Base(), rtfi.Size(), rtfi.IsDir(), rtfi.ModTime())}
+		tmpltsrc = pt
 		if storetemplate {
 			templates.Store(rtfi.Path(), tmpltsrc)
 		}
