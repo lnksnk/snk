@@ -359,4 +359,4 @@ func LoadTempate[P any, M any](templates snkio.Map[string, Template[P, M]], stor
 	return
 }
 
-type ResolveTemplatModule[P any, M any] func(specifier string, fndspecifierpath func(string, time.Time), compile CompileCodeFunc[P, M], rootfi fs.FileInfo, fsstat snkfs.StatFileSystem, fsopen snkfs.OpenFileSystem) (md M, mderr error)
+type ResolveTemplateModule[P any, M any] func(specifier string, fndspecifierpath func(string, time.Time), compile CompileCodeFunc[P, M], rootfi fs.FileInfo, fsstat snkfs.StatFileSystem, fsopen snkfs.OpenFileSystem) (md M, mderr error)
