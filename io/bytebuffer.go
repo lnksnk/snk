@@ -2,6 +2,7 @@ package io
 
 import (
 	"io"
+	"iter"
 	"strings"
 	"sync"
 )
@@ -51,44 +52,82 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 	if btswtrs, btsw, lck := b.btswtrs[:], b.btsw, b.lck; len(a) > 0 && !b.Empty() && lck != nil {
 		lck.RLock()
 		defer lck.RUnlock()
-		bfts, _ := WriterBuffer()
-		bfts.Print(a...)
-		var cntnbts = []byte(bfts.String())
-		bfts.Close()
-		var cnti, cntl = 0, len(cntnbts)
-		if cntl == 0 {
+		bfts, _ := WriterBuffer(a...)
+		if bfts == nil {
 			return
 		}
 
-		var eof = false
-
-		var chkfrd = func(p ...byte) {
-			for bi := range p {
-				if cntnbts[cnti] == p[bi] {
-					if prefix = cnti+1 == cntl; prefix {
-						return
-					}
-					cnti++
-					continue
-				}
-				eof = true
-				return
-			}
+		defer bfts.Close()
+		if bfts.Empty() || bfts.Size() > b.Size() {
+			return
 		}
+		var bfbts, _ = bfts.(*bufferwriter)
+		chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
+		var cbts []byte
+		var cbi int
+		var cbtsl int
+		var cbwi int
 
-		if btswl := len(btswtrs); btswl > 0 {
-			for btsi := range btswtrs {
-				if chkfrd(btswtrs[btsi].Bytes()...); eof || prefix {
+		var itrbytes iter.Seq2[byte, bool] = func(yield func(byte, bool) bool) {
+		nextcbts:
+			if chsze > 0 {
+				if cbi == cbtsl {
+					if cbwi < chbtwsl {
+						cbi = 0
+						cbts = chbtws[cbwi].Bytes()
+						cbwi++
+						cbtsl = len(cbts)
+						goto itrbts
+					}
+					if chbtw != nil {
+						cbi = 0
+						cbts = chbtw.Bytes()
+						cbtsl = len(cbts)
+						goto itrbts
+					}
 					return
 				}
+			itrbts:
+				for cbi < cbtsl {
+					if chsze--; !yield(cbts[cbi], chsze == 0) || chsze == 0 {
+						return
+					}
+					cbi++
+				}
+				goto nextcbts
 			}
 		}
-
-		var frstbts []byte
-		if btsw != nil {
-			frstbts = btsw.Bytes()
+		var bts []byte
+		var bti int
+		var btsl int
+		for btwsi := range btswtrs {
+			if bti, bts, btsl = 0, btswtrs[btwsi].Bytes(), len(bts); btsl == 0 {
+				return
+			}
+			for ckb, ckfnb := range itrbytes {
+				if ckb == bts[bti] && ckfnb {
+					prefix = true
+					return
+				}
+				if bti++; bti == btsl {
+					break
+				}
+			}
 		}
-		chkfrd(frstbts...)
+		if btsw != nil {
+			if bti, bts, btsl = 0, btsw.Bytes(), len(bts); btsl == 0 {
+				return
+			}
+			for ckb, ckfnb := range itrbytes {
+				if ckb == bts[bti] && ckfnb {
+					prefix = true
+					return
+				}
+				if bti++; bti == btsl {
+					break
+				}
+			}
+		}
 	}
 	return
 }
@@ -108,51 +147,74 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 			return
 		}
 		var bfbts, _ = bfts.(*bufferwriter)
-		var cntnbts []byte
+		chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
+		var cbts []byte
+		var cbi int
+		var cbtsl int
+		var cbwi = chbtwsl - 1
 
-		for bfi := range bfbts.btswtrs {
-			cntnbts = append(cntnbts, bfbts.btswtrs[bfi].Bytes()...)
-		}
-
-		if btsw := bfbts.btsw; btsw != nil {
-			cntnbts = append(cntnbts, btsw.Bytes()...)
-		}
-
-		var cnti, cntl = 0, len(cntnbts)
-		if cntl == 0 {
-			return
-		}
-		cnti = cntl - 1
-		var eof = false
-
-		var chkfrd = func(p ...byte) {
-			for bi := range p {
-				if cntnbts[cnti] == p[len(p)-(bi+1)] {
-					if suffix = cnti == 0; suffix {
+		var itrbytes iter.Seq2[byte, bool] = func(yield func(byte, bool) bool) {
+		nextcbts:
+			if chsze > 0 {
+				if cbi == cbtsl {
+					if chbtw != nil {
+						cbi = 0
+						cbts = chbtw.Bytes()
+						chbtw = nil
+						cbtsl = len(cbts)
+						goto itrbts
+					}
+					if cbwi > -1 {
+						cbi = 0
+						cbts = chbtws[cbwi].Bytes()
+						cbwi--
+						cbtsl = len(cbts)
+						goto itrbts
+					}
+					return
+				}
+			itrbts:
+				for cbi < cbtsl {
+					if chsze--; !yield(cbts[cbi], chsze == 0) || chsze == 0 {
 						return
 					}
-					if cnti > 0 {
-						cnti--
-					}
-					continue
+					cbi++
 				}
-				eof = true
-				return
+				goto nextcbts
 			}
 		}
+		var bts []byte
+		var bti int
+		var btsl int
 
-		var frstbts []byte
 		if btsw != nil {
-			frstbts = btsw.Bytes()
-		}
-		if chkfrd(frstbts...); eof || suffix {
-			return
-		}
-
-		if btswl := len(btswtrs); btswl > 0 {
-			for btsi := range btswtrs {
-				if chkfrd(btswtrs[btswl-(btsi+1)].Bytes()...); eof || suffix {
+			if bts, btsl, bti = btsw.Bytes(), len(bts), btsl-1; bti < 0 {
+				return
+			}
+			for ckb, ckfnb := range itrbytes {
+				if ckb == bts[bti] && ckfnb {
+					suffix = true
 					return
+				}
+				if bti--; bti < 0 {
+					break
+				}
+			}
+		}
+		if btwsi := len(btswtrs) - 1; btwsi > -1 {
+			for btwsi > -1 {
+				if bts, btsl, bti = btswtrs[btwsi].Bytes(), len(bts), btsl-1; btsl < 0 {
+					return
+				}
+				btwsi--
+				for ckb, ckfnb := range itrbytes {
+					if ckb == bts[bti] && ckfnb {
+						suffix = ckfnb
+						return
+					}
+					if bti--; bti < 0 {
+						break
+					}
 				}
 			}
 		}
