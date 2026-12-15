@@ -324,30 +324,31 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 		if bfts.Empty() || bfts.Size() > b.Size() {
 			return
 		}
-		var bb, _ = bfts.(*bufferwriter)
-		var bfrwd = &forwardbyte{btw: btsw, btws: btswtrs, bfsze: b.Size(), orgbzse: b.Size()}
+		if btswtrs != nil && btsw != nil {
 
-		var bbfrwd = &forwardbyte{btw: bb.btsw, btws: bb.btswtrs, bfsze: bb.Size(), orgbzse: bb.Size()}
-		var bfrdeof bool
+		}
+		/*var bb, _ = bfts.(*bufferwriter)
+		var bfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}
+
+		var bbfrwd = &forwardbyte{btw: bb.btsw, btws: bb.btswtrs, orgbzse: bb.Size()}
 
 		var brvs = &reversebyte{btw: btsw, btws: btswtrs, bfsze: b.Size(), orgbzse: b.Size()}
 
 		var bbrvs = &reversebyte{btw: bb.btsw, btws: bb.btswtrs, bfsze: bb.Size(), orgbzse: bb.Size()}
-		var brvseof bool
 
 		var dofrd = func() bool {
-			if bfrdeof = bfrwd.Eof(); !bfrdeof && bfrwd.Forward() {
+			if !bfrwd.Eof() && bfrwd.Forward() {
 				bbfrwd.Forward()
 				if bfrwd.Byte() == bbfrwd.Byte() {
 					if contain = bbfrwd.Eof(); contain {
 						return true
 					}
-					if bfrdeof {
+					if bfrwd.Eof() {
 						return true
 					}
 					return false
 				}
-				if bfrdeof {
+				if bfrwd.Eof() {
 					return true
 				}
 				bbfrwd.Reset()
@@ -357,18 +358,18 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 		}
 
 		var dorvs = func() bool {
-			if brvseof = brvs.Eof(); !brvseof && brvs.Reverse() {
+			if !brvs.Eof() && brvs.Reverse() {
 				bbrvs.Reverse()
 				if brvs.Byte() == bbrvs.Byte() {
 					if contain = bbrvs.Eof(); contain {
 						return true
 					}
-					if brvseof {
+					if brvs.Eof() {
 						return true
 					}
 					return false
 				}
-				if brvseof {
+				if brvs.Eof() {
 					return true
 				}
 				bbrvs.Reset()
@@ -376,18 +377,13 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 			}
 			return true
 		}
-		for {
-			if dofrd() {
-				if dorvs() {
-					return
-				}
-				continue
+		for !contain {
+			if dnf, dnr := dofrd(), dorvs(); dnf && dnr {
+				return
 			}
-			if !dorvs() {
-				continue
-			}
-			return
-		}
+		}*/
+		contain = strings.Contains(b.String(), bfts.String())
+
 	}
 	return
 }
