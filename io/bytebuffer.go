@@ -334,7 +334,9 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 					}
 					continue
 				}
-				bbfrwd.Reset()
+				if !bfrwd.Eof() {
+					bbfrwd.Reset()
+				}
 			}
 			if !contain && brvs.Prev() && bbrvs.Prev() {
 				if brvs.Byte() == bbrvs.Byte() {
@@ -343,7 +345,10 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 					}
 					continue
 				}
-				bbrvs.Reset()
+				if !brvs.Eof() {
+					bbrvs.Reset()
+					continue
+				}
 				continue
 			}
 			return
