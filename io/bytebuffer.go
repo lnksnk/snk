@@ -24,6 +24,8 @@ type BufferWriter interface {
 	Contains(a ...any) bool
 	HasSuffix(a ...any) bool
 	HasPrefix(a ...any) bool
+	IndexOf(a ...any) int64
+	LastIndexOf(a ...any) int64
 	io.WriterTo
 }
 
@@ -83,6 +85,45 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 	return
 }
 
+// IndexOf implements [BufferWriter].
+func (b *bufferwriter) IndexOf(a ...any) (index int64) {
+	index = -1
+	if btswtrs, btsw, lck := b.btswtrs[:], b.btsw, b.lck; len(a) > 0 && !b.Empty() && lck != nil {
+		lck.RLock()
+		defer lck.RUnlock()
+		bfts, _ := WriterBuffer(a...)
+		if bfts == nil {
+			return
+		}
+
+		defer bfts.Close()
+		if bfts.Empty() || bfts.Size() > b.Size() {
+			return
+		}
+
+		var bfbts, _ = bfts.(*bufferwriter)
+		var bfrwd, bbfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &forwardbyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
+
+		for {
+			if bfrwd.Forward() && bbfrwd.Forward() {
+				if bfrwd.Byte() == bbfrwd.Byte() {
+					if bbfrwd.Eof() {
+						index = bbfrwd.bfsze
+						return
+					}
+					if bfrwd.Eof() {
+						return
+					}
+					continue
+				}
+				return
+			}
+			return
+		}
+	}
+	return
+}
+
 // HasSuffix implements [BufferWriter].
 func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 	if btswtrs, btsw, lck := b.btswtrs[:], b.btsw, b.lck; len(a) > 0 && !b.Empty() && lck != nil {
@@ -115,79 +156,44 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 			}
 			return
 		}
+	}
+	return
+}
 
-		/*chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
-		var cbts []byte
-		var cbi int
-		var cbtsl int
-		var cbwi = chbtwsl - 1
+// LastIndexOf implements [BufferWriter].
+func (b *bufferwriter) LastIndexOf(a ...any) (index int64) {
+	index = -1
+	if btswtrs, btsw, lck := b.btswtrs[:], b.btsw, b.lck; len(a) > 0 && !b.Empty() && lck != nil {
+		lck.RLock()
+		defer lck.RUnlock()
+		bfts, _ := WriterBuffer(a...)
+		if bfts == nil {
+			return
+		}
 
-		var itrbytes iter.Seq2[byte, bool] = func(yield func(byte, bool) bool) {
-		nextcbts:
-			if chsze > 0 {
-				if cbi == cbtsl {
-					if chbtw != nil {
-						cbi = 0
-						cbts = chbtw.Bytes()
-						chbtw = nil
-						cbtsl = len(cbts)
-						goto itrbts
-					}
-					if cbwi > -1 {
-						cbi = 0
-						cbts = chbtws[cbwi].Bytes()
-						cbwi--
-						cbtsl = len(cbts)
-						goto itrbts
-					}
-					return
-				}
-			itrbts:
-				for cbi < cbtsl {
-					if chsze--; !yield(cbts[cbi], chsze == 0) || chsze == 0 {
+		defer bfts.Close()
+		if bfts.Empty() || bfts.Size() > b.Size() {
+			return
+		}
+		var bfbts, _ = bfts.(*bufferwriter)
+		var brvs, bbrvs = &reversebyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &reversebyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
+
+		for {
+			if brvs.Reverse() && bbrvs.Reverse() {
+				if brvs.Byte() == bbrvs.Byte() {
+					if bbrvs.Eof() {
+						index = brvs.bfsze
 						return
 					}
-					cbi++
+					if brvs.Eof() {
+						return
+					}
+					continue
 				}
-				goto nextcbts
-			}
-		}
-		var bts []byte
-		var bti int
-		var btsl int
-
-		if btsw != nil {
-			if bts, btsl, bti = btsw.Bytes(), len(bts), btsl-1; bti < 0 {
 				return
 			}
-			for ckb, ckfnb := range itrbytes {
-				if ckb == bts[bti] && ckfnb {
-					suffix = true
-					return
-				}
-				if bti--; bti < 0 {
-					break
-				}
-			}
+			return
 		}
-		if btwsi := len(btswtrs) - 1; btwsi > -1 {
-			for btwsi > -1 {
-				if bts, btsl, bti = btswtrs[btwsi].Bytes(), len(bts), btsl-1; btsl < 0 {
-					return
-				}
-				btwsi--
-				for ckb, ckfnb := range itrbytes {
-					if ckb == bts[bti] && ckfnb {
-						suffix = ckfnb
-						return
-					}
-					if bti--; bti < 0 {
-						break
-					}
-				}
-			}
-		}*/
-
 	}
 	return
 }
