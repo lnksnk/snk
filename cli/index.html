@@ -25,23 +25,16 @@ sse.addEventListener('testthat', (e) => {
     {@hostip()@} {@uuid()@}
      <div class="w3-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
 
+<% for (const {city,info} of [
+  {"city":"London","info":"Explore one of the world's great cities."},
+  {"city":"Paris","info":"Discover art, food, and architecture."},
+  {"city":"Rome","info":"Experience thousands of years of history."}]) { %>
 <div class="w3-container w3-card">
-  <h2>London</h2>
-  <p>Explore one of the world's great cities.</p>
+  <h2>{@city@}</h2>
+  <p>{@info@}</p>
   <button class="w3-button w3-black">Explore</button>
 </div>
-
-<div class="w3-container w3-card">
-  <h2>Paris</h2>
-  <p>Discover art, food, and architecture.</p>
-  <button class="w3-button w3-black">Explore</button>
-</div>
-
-<div class="w3-container w3-card">
-  <h2>Rome</h2>
-  <p>Experience thousands of years of history.</p>
-  <button class="w3-button w3-black">Explore</button>
-</div>
+<%}%>
 
 </div><%
 import { PI, add } from '/samplemath.js';
