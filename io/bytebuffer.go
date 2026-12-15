@@ -2,7 +2,6 @@ package io
 
 import (
 	"io"
-	"iter"
 	"strings"
 	"sync"
 )
@@ -61,7 +60,28 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 		if bfts.Empty() || bfts.Size() > b.Size() {
 			return
 		}
+
 		var bfbts, _ = bfts.(*bufferwriter)
+		var bfrwd, bbfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &forwardbyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
+
+		for {
+			if bfrwd.Forward() {
+				bbfrwd.Forward()
+				if bfrwd.Byte() == bbfrwd.Byte() {
+					if bbfrwd.Eof() {
+						return
+					}
+					if bfrwd.Eof() {
+						return
+					}
+					continue
+				}
+				return
+			}
+			return
+		}
+
+		/*var bfbts, _ = bfts.(*bufferwriter)
 		chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
 		var cbts []byte
 		var cbi int
@@ -127,7 +147,7 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 					break
 				}
 			}
-		}
+		}*/
 	}
 	return
 }
@@ -147,7 +167,26 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 			return
 		}
 		var bfbts, _ = bfts.(*bufferwriter)
-		chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
+		var brvs, bbrvs = &reversebyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &reversebyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
+
+		for {
+			if brvs.Reverse() {
+				bbrvs.Reverse()
+				if brvs.Byte() == bbrvs.Byte() {
+					if bbrvs.Eof() {
+						return
+					}
+					if brvs.Eof() {
+						return
+					}
+					continue
+				}
+				return
+			}
+			return
+		}
+
+		/*chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
 		var cbts []byte
 		var cbi int
 		var cbtsl int
@@ -217,7 +256,7 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 					}
 				}
 			}
-		}
+		}*/
 
 	}
 	return
@@ -413,108 +452,6 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 			}
 			return
 		}
-
-		/*var cntnbts = []byte(bfts.String())
-		var cnti, cntl = 0, len(cntnbts)
-
-		var cnttpi = cntl - 1
-
-		var chkfrd = func(fwrd, rvrs bool, pp ...[]byte) bool {
-			if len(pp) == 0 {
-				return false
-			}
-			var p = pp[0]
-			var tp = pp[0]
-			if len(pp) > 1 {
-				tp = pp[1]
-			}
-			if fwrd && rvrs {
-				for bi := range p {
-					var tbi = len(tp) - (bi + 1)
-					if cntnbts[cnti] == p[bi] {
-						if cnti+1 == cntl {
-							return true
-						}
-						cnti++
-						if cntnbts[cnttpi] == tp[tbi] {
-							if cnttpi == 0 {
-								return true
-							}
-							if cnttpi > 0 {
-								cnttpi--
-							}
-							continue
-						}
-						cnttpi = cntl - 1
-						continue
-					}
-					cnti = 0
-					if cntnbts[cnttpi] == tp[tbi] {
-						if cnttpi == 0 {
-							return true
-						}
-						if cnttpi > 0 {
-							cnttpi--
-						}
-						continue
-					}
-					cnttpi = cntl - 1
-				}
-				return false
-			}
-			if fwrd && !rvrs {
-				for bi := range p {
-					if cntnbts[cnti] == p[bi] {
-						if cnti+1 == cntl {
-							return true
-						}
-						cnti++
-						continue
-					}
-					cnti = 0
-				}
-				return false
-			}
-			if !fwrd && rvrs {
-				for bi := range p {
-					var tbi = len(tp) - (bi + 1)
-					if cntnbts[cnttpi] == tp[tbi] {
-						if cnttpi == 0 {
-							return true
-						}
-						if cnttpi > 0 {
-							cnttpi--
-						}
-						continue
-					}
-					cnttpi = cntl - 1
-				}
-				return false
-			}
-			return false
-		}
-
-		var frstbts []byte
-		if btsw != nil {
-			frstbts = btsw.Bytes()
-		}
-		if len(frstbts) > 0 {
-			if contain = chkfrd(len(btswtrs) == 0, true, frstbts); contain {
-				return
-			}
-		}
-		if btswl := len(btswtrs); btswl > 0 {
-			for btsi := range btswtrs {
-				if btsi < len(btswtrs)-1 {
-					if contain = chkfrd(true, true, btswtrs[btsi].Bytes(), btswtrs[btswl-(btsi+1)].Bytes()); contain {
-						return
-					}
-					continue
-				}
-				contain = chkfrd(true, false, btswtrs[btsi].Bytes())
-				return
-			}
-		}*/
 	}
 	return
 }
