@@ -66,21 +66,19 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 		var bfbts, _ = bfts.(*bufferwriter)
 		var bfrwd, bbfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &forwardbyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
-		for {
-			if bfrwd.Forward() && bbfrwd.Forward() {
-				if bfrwd.Byte() == bbfrwd.Byte() {
-					if prefix = bbfrwd.Eof(); prefix {
-						return
-					}
-					if bfrwd.Eof() {
-						return
-					}
-					continue
+		for bfrwd.Next() && bbfrwd.Next() {
+			if bfrwd.Byte() == bbfrwd.Byte() {
+				if prefix = bbfrwd.Eof(); prefix {
+					return
 				}
-				return
+				if bfrwd.Eof() {
+					return
+				}
+				continue
 			}
 			return
 		}
+		return
 	}
 	return
 }
@@ -105,7 +103,7 @@ func (b *bufferwriter) IndexOf(a ...any) (index int64) {
 		var bfrwd, bbfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &forwardbyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
 		for {
-			if bfrwd.Forward() && bbfrwd.Forward() {
+			if bfrwd.Next() && bbfrwd.Next() {
 				if bfrwd.Byte() == bbfrwd.Byte() {
 					if bbfrwd.Eof() {
 						index = bbfrwd.bfsze
@@ -141,21 +139,19 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 		var bfbts, _ = bfts.(*bufferwriter)
 		var brvs, bbrvs = &reversebyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &reversebyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
-		for {
-			if brvs.Reverse() && bbrvs.Reverse() {
-				if brvs.Byte() == bbrvs.Byte() {
-					if suffix = bbrvs.Eof(); suffix {
-						return
-					}
-					if brvs.Eof() {
-						return
-					}
-					continue
+		for brvs.Prev() && bbrvs.Prev() {
+			if brvs.Byte() == bbrvs.Byte() {
+				if suffix = bbrvs.Eof(); suffix {
+					return
 				}
-				return
+				if brvs.Eof() {
+					return
+				}
+				continue
 			}
 			return
 		}
+		return
 	}
 	return
 }
@@ -179,7 +175,7 @@ func (b *bufferwriter) LastIndexOf(a ...any) (index int64) {
 		var brvs, bbrvs = &reversebyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &reversebyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
 		for {
-			if brvs.Reverse() && bbrvs.Reverse() {
+			if brvs.Prev() && bbrvs.Prev() {
 				if brvs.Byte() == bbrvs.Byte() {
 					if bbrvs.Eof() {
 						index = brvs.bfsze
@@ -204,19 +200,18 @@ type reversebyte struct {
 	orgbzse int64
 	bfsze   int64
 	btwsi   int
-	eof     bool
 	bts     []byte
 	bi      int
 	bl      int
 	b       byte
 }
 
-func (rvsb *reversebyte) Byte() (b byte) {
-	return
+func (rvsb *reversebyte) Byte() byte {
+	return rvsb.b
 }
 
-func (rvsb *reversebyte) Reverse() (rvsd bool) {
-	if rvsd = rvsb.bfsze > 0; rvsd {
+func (rvsb *reversebyte) Prev() (rvsd bool) {
+	if rvsb.bfsze > 0 {
 		if len(rvsb.bts) == 0 {
 			rvsb.bi = 0
 			if rvsb.btwsi == 0 && rvsb.btw != nil {
@@ -226,8 +221,9 @@ func (rvsb *reversebyte) Reverse() (rvsd bool) {
 				rvsb.btwsi = len(rvsb.btws)
 			} else if rvsb.btwsi < len(rvsb.btws) {
 				rvsb.bts = rvsb.btws[rvsb.btwsi].Bytes()
-				rvsb.btwsi++
 				rvsb.bl = len(rvsb.bts)
+				rvsb.bi = rvsb.bl
+				rvsb.btwsi++
 			} else {
 				return
 			}
@@ -238,7 +234,6 @@ func (rvsb *reversebyte) Reverse() (rvsd bool) {
 				rvsb.bts = nil
 			}
 			rvsb.bfsze--
-			rvsb.eof = rvsb.bfsze == 0
 			return true
 		}
 		return
@@ -246,13 +241,15 @@ func (rvsb *reversebyte) Reverse() (rvsd bool) {
 	return
 }
 
-func (rvb *reversebyte) Eof() (eof bool) {
-	return rvb.eof
+func (rvsb *reversebyte) Eof() (eof bool) {
+	return rvsb.bfsze == 0
 }
 
-func (rvb *reversebyte) Reset() {
-	rvb.eof = false
-	rvb.btwsi = 0
+func (rvsb *reversebyte) Reset() {
+	rvsb.bfsze = rvsb.orgbzse
+	rvsb.btwsi = 0
+	rvsb.bts = nil
+	rvsb.bl = 0
 }
 
 type forwardbyte struct {
@@ -261,7 +258,6 @@ type forwardbyte struct {
 	orgbzse int64
 	bfsze   int64
 	btwsi   int
-	eof     bool
 	bts     []byte
 	bi      int
 	bl      int
@@ -273,15 +269,14 @@ func (frwdb *forwardbyte) Byte() (b byte) {
 }
 
 func (frwdb *forwardbyte) Reset() {
-	frwdb.eof = false
 	frwdb.btwsi = 0
 	frwdb.bts = nil
 	frwdb.bl = 0
-	frwdb.bfsze = frwdb.orgbzse
+	frwdb.bfsze = 0
 }
 
-func (frwdb *forwardbyte) Forward() (frwd bool) {
-	if frwd = frwdb.bfsze < frwdb.orgbzse; frwd {
+func (frwdb *forwardbyte) Next() bool {
+	if frwdb.bfsze < frwdb.orgbzse {
 		if len(frwdb.bts) == 0 {
 			frwdb.bi = 0
 			if frwdb.btwsi < len(frwdb.btws) {
@@ -299,16 +294,15 @@ func (frwdb *forwardbyte) Forward() (frwd bool) {
 				frwdb.bts = nil
 			}
 			frwdb.bfsze++
-			frwdb.eof = frwdb.bfsze == frwdb.orgbzse
 			return true
 		}
-		return
+		return false
 	}
-	return
+	return false
 }
 
 func (frwdb *forwardbyte) Eof() (eof bool) {
-	return frwdb.eof
+	return frwdb.bfsze == frwdb.orgbzse
 }
 
 // Contains implements [BufferWriter].
@@ -327,7 +321,7 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 		if btswtrs != nil && btsw != nil {
 
 		}
-		/*var bb, _ = bfts.(*bufferwriter)
+		var bb, _ = bfts.(*bufferwriter)
 		var bfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}
 
 		var bbfrwd = &forwardbyte{btw: bb.btsw, btws: bb.btswtrs, orgbzse: bb.Size()}
@@ -336,54 +330,28 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 
 		var bbrvs = &reversebyte{btw: bb.btsw, btws: bb.btswtrs, bfsze: bb.Size(), orgbzse: bb.Size()}
 
-		var dofrd = func() bool {
-			if !bfrwd.Eof() && bfrwd.Forward() {
-				bbfrwd.Forward()
+		for {
+			if !contain && bfrwd.Next() && bbfrwd.Next() {
 				if bfrwd.Byte() == bbfrwd.Byte() {
 					if contain = bbfrwd.Eof(); contain {
-						return true
+						return
 					}
-					if bfrwd.Eof() {
-						return true
-					}
-					return false
-				}
-				if bfrwd.Eof() {
-					return true
+					continue
 				}
 				bbfrwd.Reset()
-				return false
 			}
-			return true
-		}
-
-		var dorvs = func() bool {
-			if !brvs.Eof() && brvs.Reverse() {
-				bbrvs.Reverse()
+			if !contain && brvs.Prev() && bbrvs.Prev() {
 				if brvs.Byte() == bbrvs.Byte() {
 					if contain = bbrvs.Eof(); contain {
-						return true
+						return
 					}
-					if brvs.Eof() {
-						return true
-					}
-					return false
-				}
-				if brvs.Eof() {
-					return true
+					continue
 				}
 				bbrvs.Reset()
-				return false
+				continue
 			}
-			return true
+			return
 		}
-		for !contain {
-			if dnf, dnr := dofrd(), dorvs(); dnf && dnr {
-				return
-			}
-		}*/
-		contain = strings.Contains(b.String(), bfts.String())
-
 	}
 	return
 }
