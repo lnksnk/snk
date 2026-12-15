@@ -223,6 +223,119 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 	return
 }
 
+type reversebyte struct {
+	btw     BytesWriter
+	btws    []BytesWriter
+	orgbzse int64
+	bfsze   int64
+	btwsi   int
+	eof     bool
+	bts     []byte
+	bi      int
+	bl      int
+	b       byte
+}
+
+func (rvsb *reversebyte) Byte() (b byte) {
+	return
+}
+
+func (rvsb *reversebyte) Reverse() (rvsd bool) {
+	if rvsd = rvsb.bfsze > 0; rvsd {
+		if len(rvsb.bts) == 0 {
+			rvsb.bi = 0
+			if rvsb.btwsi == 0 && rvsb.btw != nil {
+				rvsb.bts = rvsb.btw.Bytes()
+				rvsb.bl = len(rvsb.bts)
+				rvsb.bi = rvsb.bl
+				rvsb.btwsi = len(rvsb.btws)
+			} else if rvsb.btwsi < len(rvsb.btws) {
+				rvsb.bts = rvsb.btws[rvsb.btwsi].Bytes()
+				rvsb.btwsi++
+				rvsb.bl = len(rvsb.bts)
+			} else {
+				return
+			}
+		}
+		if rvsb.bi > 0 {
+			rvsb.b = rvsb.bts[rvsb.bi-1]
+			if rvsb.bi--; rvsb.bi == 0 {
+				rvsb.bts = nil
+			}
+			rvsb.bfsze--
+			rvsb.eof = rvsb.bfsze == 0
+			return true
+		}
+		return
+	}
+	return
+}
+
+func (rvb *reversebyte) Eof() (eof bool) {
+	return rvb.eof
+}
+
+func (rvb *reversebyte) Reset() {
+	rvb.eof = false
+	rvb.btwsi = 0
+}
+
+type forwardbyte struct {
+	btw     BytesWriter
+	btws    []BytesWriter
+	orgbzse int64
+	bfsze   int64
+	btwsi   int
+	eof     bool
+	bts     []byte
+	bi      int
+	bl      int
+	b       byte
+}
+
+func (frwdb *forwardbyte) Byte() (b byte) {
+	return frwdb.b
+}
+
+func (frwdb *forwardbyte) Reset() {
+	frwdb.eof = false
+	frwdb.btwsi = 0
+	frwdb.bts = nil
+	frwdb.bl = 0
+	frwdb.bfsze = frwdb.orgbzse
+}
+
+func (frwdb *forwardbyte) Forward() (frwd bool) {
+	if frwd = frwdb.bfsze < frwdb.orgbzse; frwd {
+		if len(frwdb.bts) == 0 {
+			frwdb.bi = 0
+			if frwdb.btwsi < len(frwdb.btws) {
+				frwdb.bts = frwdb.btws[frwdb.btwsi].Bytes()
+				frwdb.btwsi++
+				frwdb.bl = len(frwdb.bts)
+			} else if frwdb.btw != nil {
+				frwdb.bts = frwdb.btw.Bytes()
+				frwdb.bl = len(frwdb.bts)
+			}
+		}
+		if frwdb.bi < frwdb.bl {
+			frwdb.b = frwdb.bts[frwdb.bi]
+			if frwdb.bi++; frwdb.bi == frwdb.bl {
+				frwdb.bts = nil
+			}
+			frwdb.bfsze++
+			frwdb.eof = frwdb.bfsze == frwdb.orgbzse
+			return true
+		}
+		return
+	}
+	return
+}
+
+func (frwdb *forwardbyte) Eof() (eof bool) {
+	return frwdb.eof
+}
+
 // Contains implements [BufferWriter].
 func (b *bufferwriter) Contains(a ...any) (contain bool) {
 	if btswtrs, btsw, lck := b.btswtrs[:], b.btsw, b.lck; len(a) > 0 && !b.Empty() && lck != nil {
@@ -232,12 +345,78 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 		if bfts == nil {
 			return
 		}
-		var cntnbts = []byte(bfts.String())
-		bfts.Close()
-		var cnti, cntl = 0, len(cntnbts)
-		if cntl == 0 {
+		defer bfts.Close()
+		if bfts.Empty() || bfts.Size() > b.Size() {
 			return
 		}
+		var bb, _ = bfts.(*bufferwriter)
+		var bfrwd = &forwardbyte{btw: btsw, btws: btswtrs, bfsze: b.Size(), orgbzse: b.Size()}
+
+		var bbfrwd = &forwardbyte{btw: bb.btsw, btws: bb.btswtrs, bfsze: bb.Size(), orgbzse: bb.Size()}
+		var bfrdeof bool
+
+		var brvs = &reversebyte{btw: btsw, btws: btswtrs, bfsze: b.Size(), orgbzse: b.Size()}
+
+		var bbrvs = &reversebyte{btw: bb.btsw, btws: bb.btswtrs, bfsze: bb.Size(), orgbzse: bb.Size()}
+		var brvseof bool
+
+		var dofrd = func() bool {
+			if bfrdeof = bfrwd.Eof(); !bfrdeof && bfrwd.Forward() {
+				bbfrwd.Forward()
+				if bfrwd.Byte() == bbfrwd.Byte() {
+					if contain = bbfrwd.Eof(); contain {
+						return true
+					}
+					if bfrdeof {
+						return true
+					}
+					return false
+				}
+				if bfrdeof {
+					return true
+				}
+				bbfrwd.Reset()
+				return false
+			}
+			return true
+		}
+
+		var dorvs = func() bool {
+			if brvseof = brvs.Eof(); !brvseof && brvs.Reverse() {
+				bbrvs.Reverse()
+				if brvs.Byte() == bbrvs.Byte() {
+					if contain = bbrvs.Eof(); contain {
+						return true
+					}
+					if brvseof {
+						return true
+					}
+					return false
+				}
+				if brvseof {
+					return true
+				}
+				bbrvs.Reset()
+				return false
+			}
+			return true
+		}
+		for {
+			if dofrd() {
+				if dorvs() {
+					return
+				}
+				continue
+			}
+			if !dorvs() {
+				continue
+			}
+			return
+		}
+
+		/*var cntnbts = []byte(bfts.String())
+		var cnti, cntl = 0, len(cntnbts)
+
 		var cnttpi = cntl - 1
 
 		var chkfrd = func(fwrd, rvrs bool, pp ...[]byte) bool {
@@ -335,7 +514,7 @@ func (b *bufferwriter) Contains(a ...any) (contain bool) {
 				contain = chkfrd(true, false, btswtrs[btsi].Bytes())
 				return
 			}
-		}
+		}*/
 	}
 	return
 }
