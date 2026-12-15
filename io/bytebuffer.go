@@ -101,10 +101,9 @@ func (b *bufferwriter) HasSuffix(a ...any) (suffix bool) {
 		var brvs, bbrvs = &reversebyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &reversebyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
 		for {
-			if brvs.Reverse() {
-				bbrvs.Reverse()
+			if brvs.Reverse() && bbrvs.Reverse() {
 				if brvs.Byte() == bbrvs.Byte() {
-					if bbrvs.Eof() {
+					if suffix = bbrvs.Eof(); suffix {
 						return
 					}
 					if brvs.Eof() {
