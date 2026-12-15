@@ -102,22 +102,20 @@ func (b *bufferwriter) IndexOf(a ...any) (index int64) {
 		var bfbts, _ = bfts.(*bufferwriter)
 		var bfrwd, bbfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &forwardbyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
-		for {
-			if bfrwd.Next() && bbfrwd.Next() {
-				if bfrwd.Byte() == bbfrwd.Byte() {
-					if bbfrwd.Eof() {
-						index = bbfrwd.bfsze
-						return
-					}
-					if bfrwd.Eof() {
-						return
-					}
-					continue
+		for bfrwd.Next() && bbfrwd.Next() {
+			if bfrwd.Byte() == bbfrwd.Byte() {
+				if bbfrwd.Eof() {
+					index = bbfrwd.bfsze
+					return
 				}
-				return
+				if bfrwd.Eof() {
+					return
+				}
+				continue
 			}
 			return
 		}
+		return
 	}
 	return
 }
@@ -174,22 +172,20 @@ func (b *bufferwriter) LastIndexOf(a ...any) (index int64) {
 		var bfbts, _ = bfts.(*bufferwriter)
 		var brvs, bbrvs = &reversebyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &reversebyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
-		for {
-			if brvs.Prev() && bbrvs.Prev() {
-				if brvs.Byte() == bbrvs.Byte() {
-					if bbrvs.Eof() {
-						index = brvs.bfsze
-						return
-					}
-					if brvs.Eof() {
-						return
-					}
-					continue
+		for brvs.Prev() && bbrvs.Prev() {
+			if brvs.Byte() == bbrvs.Byte() {
+				if bbrvs.Eof() {
+					index = brvs.bfsze
+					return
 				}
-				return
+				if brvs.Eof() {
+					return
+				}
+				continue
 			}
 			return
 		}
+		return
 	}
 	return
 }
