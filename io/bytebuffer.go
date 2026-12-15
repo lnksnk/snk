@@ -65,10 +65,9 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 		var bfrwd, bbfrwd = &forwardbyte{btw: btsw, btws: btswtrs, orgbzse: b.Size()}, &forwardbyte{btw: bfbts.btsw, btws: bfbts.btswtrs, orgbzse: bfbts.Size()}
 
 		for {
-			if bfrwd.Forward() {
-				bbfrwd.Forward()
+			if bfrwd.Forward() && bbfrwd.Forward() {
 				if bfrwd.Byte() == bbfrwd.Byte() {
-					if bbfrwd.Eof() {
+					if prefix = bbfrwd.Eof(); prefix {
 						return
 					}
 					if bfrwd.Eof() {
@@ -80,74 +79,6 @@ func (b *bufferwriter) HasPrefix(a ...any) (prefix bool) {
 			}
 			return
 		}
-
-		/*var bfbts, _ = bfts.(*bufferwriter)
-		chsze, chbtw, chbtws, chbtwsl := bfbts.Size(), bfbts.btsw, bfbts.btswtrs, len(bfbts.btswtrs)
-		var cbts []byte
-		var cbi int
-		var cbtsl int
-		var cbwi int
-
-		var itrbytes iter.Seq2[byte, bool] = func(yield func(byte, bool) bool) {
-		nextcbts:
-			if chsze > 0 {
-				if cbi == cbtsl {
-					if cbwi < chbtwsl {
-						cbi = 0
-						cbts = chbtws[cbwi].Bytes()
-						cbwi++
-						cbtsl = len(cbts)
-						goto itrbts
-					}
-					if chbtw != nil {
-						cbi = 0
-						cbts = chbtw.Bytes()
-						cbtsl = len(cbts)
-						goto itrbts
-					}
-					return
-				}
-			itrbts:
-				for cbi < cbtsl {
-					if chsze--; !yield(cbts[cbi], chsze == 0) || chsze == 0 {
-						return
-					}
-					cbi++
-				}
-				goto nextcbts
-			}
-		}
-		var bts []byte
-		var bti int
-		var btsl int
-		for btwsi := range btswtrs {
-			if bti, bts, btsl = 0, btswtrs[btwsi].Bytes(), len(bts); btsl == 0 {
-				return
-			}
-			for ckb, ckfnb := range itrbytes {
-				if ckb == bts[bti] && ckfnb {
-					prefix = true
-					return
-				}
-				if bti++; bti == btsl {
-					break
-				}
-			}
-		}
-		if btsw != nil {
-			if bti, bts, btsl = 0, btsw.Bytes(), len(bts); btsl == 0 {
-				return
-			}
-			for ckb, ckfnb := range itrbytes {
-				if ckb == bts[bti] && ckfnb {
-					prefix = true
-					return
-				}
-				if bti++; bti == btsl {
-					break
-				}
-			}
-		}*/
 	}
 	return
 }
