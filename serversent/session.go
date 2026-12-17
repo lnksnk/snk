@@ -58,33 +58,43 @@ func unwrapResponseWriter(w http.ResponseWriter) (flush ssecon, dl interface {
 	return flush, dl
 }
 
+var ErrSSEEnvShutdown = fmt.Errorf("serversent event shutdown")
+
 func (s *session) ProcessEvents() (err error) {
-	if ssnctx := s.ssnctx; ssnctx != nil {
+	if ssnctx, bckctx := s.ssnctx, s.backgrndctx; ssnctx != nil && bckctx != nil {
 		s.Trigger("", "", ssnctx.lstssnid)
 		var t = time.Now().Add(15 * time.Second)
 		var didevt = false
 		for s.sscn != nil {
-			for se := range ssnctx.NextEvents {
-				if err = s.sendevt(se); err != nil {
-					return
+			select {
+			case <-bckctx.Done():
+				if err = bckctx.Err(); err == context.Canceled {
+					err = ErrSSEEnvShutdown
 				}
-				if !didevt {
-					didevt = true
+				return
+			default:
+				for se := range ssnctx.NextEvents {
+					if err = s.sendevt(se); err != nil {
+						return
+					}
+					if !didevt {
+						didevt = true
+					}
 				}
-			}
-			if tn := time.Now(); didevt || t.Before(tn) {
-				if didevt {
-					didevt = false
+				if tn := time.Now(); didevt || t.Before(tn) {
+					if didevt {
+						didevt = false
+						t = tn.Add(15 * time.Second)
+						continue
+					}
+					if err = s.Silent("", "ping"); err != nil {
+						return
+					}
 					t = tn.Add(15 * time.Second)
 					continue
 				}
-				if err = s.Silent("", "ping"); err != nil {
-					return
-				}
-				t = tn.Add(15 * time.Second)
-				continue
+				time.Sleep(time.Millisecond * 20)
 			}
-			time.Sleep(time.Millisecond * 20)
 		}
 		return
 	}
@@ -103,10 +113,11 @@ func (s *session) sendevt(se *sendEvent) (err error) {
 }
 
 type session struct {
-	ctx    context.Context
-	sscn   ssecon
-	sseid  string
-	ssnctx *SSEContext
+	backgrndctx context.Context
+	ctx         context.Context
+	sscn        ssecon
+	sseid       string
+	ssnctx      *SSEContext
 }
 
 // Silent implements [Session].
@@ -160,7 +171,7 @@ func (s *session) Context() context.Context {
 // Close implements [Session].
 func (s *session) Close() (err error) {
 	ssnctx := s.ssnctx
-	s.sscn, s.ssnctx = nil, nil
+	s.sscn, s.ssnctx, s.backgrndctx = nil, nil, nil
 	if ssnctx != nil {
 		//ssnctx.accessedat = time.Now()
 		if sseid := ssnctx.lstssnid; sseid != "" {

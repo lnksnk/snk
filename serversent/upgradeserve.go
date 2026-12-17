@@ -15,11 +15,20 @@ type ssecon interface {
 	http.Flusher
 }
 
+var BackgroundContext context.Context
+var BackgoundCancel context.CancelFunc
+
 type ServeSSEContextFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, ssn Session) error
 
 func UpgradeAndServeContext(ctx context.Context, w http.ResponseWriter, r *http.Request, srvsse ServeSSEContextFunc) (served bool, err error) {
 	accepts := r.Header.Get("Accept")
 	if served = accepts != "" && strings.Contains(accepts, "text/event-stream"); served {
+		select {
+		case <-BackgroundContext.Done():
+			err = ErrSSEEnvShutdown
+			return
+		default:
+		}
 		var lastEventID = ""
 		if hdr := r.Header; hdr != nil {
 			if h := hdr["Last-Event-Id"]; len(h) > 0 && h[0] != "" {
@@ -47,10 +56,11 @@ func UpgradeAndServeContext(ctx context.Context, w http.ResponseWriter, r *http.
 
 		if sscn, err := sseupgrade(w); err == nil {
 			var ssn Session = &session{
-				ctx:    ctx,
-				sscn:   sscn,
-				sseid:  sseid,
-				ssnctx: ssectx,
+				backgrndctx: BackgroundContext,
+				ctx:         ctx,
+				sscn:        sscn,
+				sseid:       sseid,
+				ssnctx:      ssectx,
 			}
 			defer func() {
 				ssn.Close()
@@ -82,5 +92,6 @@ type UpgradeSessionFunc func(w http.ResponseWriter, r *http.Request) (Session, e
 var GlobalUpgradeSSE snkio.Map[string, UpgradeSessionFunc]
 
 func init() {
+	BackgroundContext, BackgoundCancel = context.WithCancel(context.Background())
 	GlobalUpgradeSSE = snkio.NewMap[string, UpgradeSessionFunc]()
 }

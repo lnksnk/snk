@@ -255,6 +255,7 @@ func main() {
 		ln.Close()
 	}
 	if clsdln {
+		serversent.BackgoundCancel()
 		wglst.Wait()
 		fmt.Println("stopped listeners")
 	}
