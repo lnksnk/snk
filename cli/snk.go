@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"uuid"
 
 	"github.com/lnksnk/snk/fs"
@@ -237,8 +238,13 @@ func main() {
 		})
 		return
 	}), fsserve.UTF8Ext(".html"), fsserve.UTF8Ext(".js"), fsserve.UTF8Ext(".css"), fsserve.UTF8Ext(".json"), fsserve.UTF8Ext(".m3u"))
+	wglst := &sync.WaitGroup{}
 	for _, ln := range lstnrs {
-		go snknet.ServeHttp(ln, hndlr)
+		fmt.Println("listening on ", ln.Addr().Network(), ln.Addr().String())
+		wglst.Go(func() {
+			snknet.ServeHttp2(ln, hndlr)
+			fmt.Println("stop listening on ", ln.Addr().Network(), ln.Addr().String())
+		})
 	}
 	<-quit
 	clsdln := false
@@ -249,6 +255,7 @@ func main() {
 		ln.Close()
 	}
 	if clsdln {
+		wglst.Wait()
 		fmt.Println("stopped listeners")
 	}
 	for _, cndef := range snksql.ConnDefinitions() {

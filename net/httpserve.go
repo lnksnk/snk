@@ -11,12 +11,30 @@ import (
 	"time"
 )
 
+var h2cp *http.Protocols
+var h1p *http.Protocols
+
+func init() {
+	h1p = new(http.Protocols)
+	h1p.SetHTTP1(true)
+
+	h2cp = new(http.Protocols)
+	h2cp.SetHTTP1(true)
+	h2cp.SetUnencryptedHTTP2(true)
+}
+
+func ServeHttp2(ln net.Listener, handler http.Handler) (err error) {
+	var svrhttp = &http.Server{Handler: handler, Protocols: h2cp}
+	err = svrhttp.Serve(ln)
+	return
+}
+
 func ServeHttp(ln net.Listener, handler http.Handler) (err error) {
 	defer ln.Close()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			continue
+			return err
 		}
 		go handleServe(conn, handler)
 	}
