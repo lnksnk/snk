@@ -21,7 +21,7 @@ var upgrader = Upgrader{
 	},
 }
 
-func WSUpgrade(name string, w http.ResponseWriter, r *http.Request, responseHeader http.Header) (ws snkws.WSocketDriver, err error) {
+func WSUpgrade(name string, w http.ResponseWriter, r *http.Request, responseHeader http.Header) (ws snkws.WSocketConn, err error) {
 	wscon, wserr := upgrader.Upgrade(w, r, nil)
 	if wserr != nil {
 		return nil, wserr
@@ -32,7 +32,7 @@ func WSUpgrade(name string, w http.ResponseWriter, r *http.Request, responseHead
 	return
 }
 
-func WSDial(name string, url url.URL, requestheader http.Header) (ws snkws.WSocketDriver, rw *http.Response, err error) {
+func WSDial(name string, url url.URL, requestheader http.Header) (ws snkws.WSocketConn, rw *http.Response, err error) {
 	var wsconn *Conn
 	if wsconn, rw, err = DefaultDialer.Dial(url.String(), requestheader); err != nil {
 		return
@@ -43,35 +43,35 @@ func WSDial(name string, url url.URL, requestheader http.Header) (ws snkws.WSock
 }
 
 func init() {
-	snkws.RegisterWSUgrader("gorrilla", WSUpgrade)
-	snkws.RegisterWSDialer("gorrilla", WSDial)
+	snkws.RegisterUgrader("gorrilla", WSUpgrade)
+	snkws.RegisterDialer("gorrilla", WSDial)
 }
 
 type wssocket struct {
 	wsconn *Conn
 }
 
-// Readers implements [snkws.WSocketDriver].
+// Readers implements [snkws.WSocketConn].
 func (w *wssocket) Readers() func(func(snkws.WSReader) bool) {
 	panic("unimplemented")
 }
 
-// URL implements [snkws.WSocketDriver].
+// URL implements [snkws.WSocketConn].
 func (w *wssocket) URL() *url.URL {
 	panic("unimplemented")
 }
 
-// Context implements [snkws.WSocketDriver].
+// Context implements [snkws.WSocketConn].
 func (w *wssocket) Context() context.Context {
 	panic("unimplemented")
 }
 
-// RequestHeader implements [snkws.WSocketDriver].
+// RequestHeader implements [snkws.WSocketConn].
 func (w *wssocket) RequestHeader() (rqsthdr http.Header) {
 	panic("unimplemented")
 }
 
-// Close implements [snkws.WSocketDriver].
+// Close implements [snkws.WSocketConn].
 func (w *wssocket) Close() error {
 	wsconn := w.wsconn
 	w.wsconn = nil
@@ -81,7 +81,7 @@ func (w *wssocket) Close() error {
 	return nil
 }
 
-// CloseHandler implements [snkws.WSocketDriver].
+// CloseHandler implements [snkws.WSocketConn].
 func (w *wssocket) CloseHandler() func(code int, text string) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.CloseHandler()
@@ -91,14 +91,14 @@ func (w *wssocket) CloseHandler() func(code int, text string) error {
 	}
 }
 
-// EnableWriteCompression implements [snkws.WSocketDriver].
+// EnableWriteCompression implements [snkws.WSocketConn].
 func (w *wssocket) EnableWriteCompression(enable bool) {
 	if wsconn := w.wsconn; wsconn != nil {
 		wsconn.EnableWriteCompression(true)
 	}
 }
 
-// LocalAddr implements [snkws.WSocketDriver].
+// LocalAddr implements [snkws.WSocketConn].
 func (w *wssocket) LocalAddr() net.Addr {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.LocalAddr()
@@ -106,7 +106,7 @@ func (w *wssocket) LocalAddr() net.Addr {
 	return nil
 }
 
-// NetConn implements [snkws.WSocketDriver].
+// NetConn implements [snkws.WSocketConn].
 func (w *wssocket) NetConn() net.Conn {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.NetConn()
@@ -114,7 +114,7 @@ func (w *wssocket) NetConn() net.Conn {
 	return nil
 }
 
-// NextReader implements [snkws.WSocketDriver].
+// NextReader implements [snkws.WSocketConn].
 func (w *wssocket) NextReader() (messageType int, r io.Reader, err error) {
 	if wsconn := w.wsconn; wsconn != nil {
 	rdnxt:
@@ -143,7 +143,7 @@ func (w *wssocket) NextReader() (messageType int, r io.Reader, err error) {
 	return 0, nil, nil
 }
 
-// NextWriter implements [snkws.WSocketDriver].
+// NextWriter implements [snkws.WSocketConn].
 func (w *wssocket) NextWriter(messageType int) (io.WriteCloser, error) {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.NextWriter(messageType)
@@ -151,7 +151,7 @@ func (w *wssocket) NextWriter(messageType int) (io.WriteCloser, error) {
 	return nil, nil
 }
 
-// PingHandler implements [snkws.WSocketDriver].
+// PingHandler implements [snkws.WSocketConn].
 func (w *wssocket) PingHandler() func(appData string) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.PingHandler()
@@ -161,7 +161,7 @@ func (w *wssocket) PingHandler() func(appData string) error {
 	}
 }
 
-// PongHandler implements [snkws.WSocketDriver].
+// PongHandler implements [snkws.WSocketConn].
 func (w *wssocket) PongHandler() func(appData string) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.PongHandler()
@@ -171,7 +171,7 @@ func (w *wssocket) PongHandler() func(appData string) error {
 	}
 }
 
-// ReadJSON implements [snkws.WSocketDriver].
+// ReadJSON implements [snkws.WSocketConn].
 func (w *wssocket) ReadJSON(v interface{}) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.ReadJSON(v)
@@ -179,7 +179,7 @@ func (w *wssocket) ReadJSON(v interface{}) error {
 	return nil
 }
 
-// ReadMessage implements [snkws.WSocketDriver].
+// ReadMessage implements [snkws.WSocketConn].
 func (w *wssocket) ReadMessage() (messageType int, p []byte, err error) {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.ReadMessage()
@@ -187,7 +187,7 @@ func (w *wssocket) ReadMessage() (messageType int, p []byte, err error) {
 	return
 }
 
-// RemoteAddr implements [snkws.WSocketDriver].
+// RemoteAddr implements [snkws.WSocketConn].
 func (w *wssocket) RemoteAddr() net.Addr {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.RemoteAddr()
@@ -195,14 +195,14 @@ func (w *wssocket) RemoteAddr() net.Addr {
 	return nil
 }
 
-// SetCloseHandler implements [snkws.WSocketDriver].
+// SetCloseHandler implements [snkws.WSocketConn].
 func (w *wssocket) SetCloseHandler(h func(code int, text string) error) {
 	if wsconn := w.wsconn; wsconn != nil {
 		wsconn.SetCloseHandler(h)
 	}
 }
 
-// SetCompressionLevel implements [snkws.WSocketDriver].
+// SetCompressionLevel implements [snkws.WSocketConn].
 func (w *wssocket) SetCompressionLevel(level int) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.SetCompressionLevel(level)
@@ -210,21 +210,21 @@ func (w *wssocket) SetCompressionLevel(level int) error {
 	return nil
 }
 
-// SetPingHandler implements [snkws.WSocketDriver].
+// SetPingHandler implements [snkws.WSocketConn].
 func (w *wssocket) SetPingHandler(h func(appData string) error) {
 	if wsconn := w.wsconn; wsconn != nil {
 		wsconn.SetPingHandler(h)
 	}
 }
 
-// SetPongHandler implements [snkws.WSocketDriver].
+// SetPongHandler implements [snkws.WSocketConn].
 func (w *wssocket) SetPongHandler(h func(appData string) error) {
 	if wsconn := w.wsconn; wsconn != nil {
 		wsconn.SetPongHandler(h)
 	}
 }
 
-// SetReadDeadline implements [snkws.WSocketDriver].
+// SetReadDeadline implements [snkws.WSocketConn].
 func (w *wssocket) SetReadDeadline(t time.Time) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.SetReadDeadline(t)
@@ -232,14 +232,14 @@ func (w *wssocket) SetReadDeadline(t time.Time) error {
 	return nil
 }
 
-// SetReadLimit implements [snkws.WSocketDriver].
+// SetReadLimit implements [snkws.WSocketConn].
 func (w *wssocket) SetReadLimit(limit int64) {
 	if wsconn := w.wsconn; wsconn != nil {
 		wsconn.SetReadLimit(limit)
 	}
 }
 
-// SetWriteDeadline implements [snkws.WSocketDriver].
+// SetWriteDeadline implements [snkws.WSocketConn].
 func (w *wssocket) SetWriteDeadline(t time.Time) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.SetWriteDeadline(t)
@@ -247,7 +247,7 @@ func (w *wssocket) SetWriteDeadline(t time.Time) error {
 	return nil
 }
 
-// Subprotocol implements [snkws.WSocketDriver].
+// Subprotocol implements [snkws.WSocketConn].
 func (w *wssocket) Subprotocol() string {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.Subprotocol()
@@ -255,7 +255,7 @@ func (w *wssocket) Subprotocol() string {
 	return ""
 }
 
-// UnderlyingConn implements [snkws.WSocketDriver].
+// UnderlyingConn implements [snkws.WSocketConn].
 func (w *wssocket) UnderlyingConn() net.Conn {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.UnderlyingConn()
@@ -263,7 +263,7 @@ func (w *wssocket) UnderlyingConn() net.Conn {
 	return nil
 }
 
-// WriteControl implements [snkws.WSocketDriver].
+// WriteControl implements [snkws.WSocketConn].
 func (w *wssocket) WriteControl(messageType int, data []byte, deadline time.Time) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.WriteControl(messageType, data, deadline)
@@ -271,7 +271,7 @@ func (w *wssocket) WriteControl(messageType int, data []byte, deadline time.Time
 	return nil
 }
 
-// WriteJSON implements [snkws.WSocketDriver].
+// WriteJSON implements [snkws.WSocketConn].
 func (w *wssocket) WriteJSON(v interface{}) error {
 	if wsconn := w.wsconn; wsconn != nil {
 		return wsconn.WriteJSON(v)

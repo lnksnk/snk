@@ -39,11 +39,11 @@ const (
 )
 
 type WSocket interface {
-	WSocketDriver
+	WSocketConn
 	WSPrinter
 }
 
-type WSocketDriver interface {
+type WSocketConn interface {
 	URL() *url.URL
 	Context() context.Context
 	RequestHeader() http.Header
@@ -81,11 +81,11 @@ type WSPrinter interface {
 
 func WSDial(url url.URL, requestHeaders http.Header) (wsocket WSocket, rw *http.Response, err error) {
 	var lasterr error
-	var ws WSocketDriver
+	var ws WSocketConn
 	for wn, wsdial := range wsdialeurls {
 		ws, rw, err = wsdial(wn, url, requestHeaders)
 		if err == nil {
-			wsocket = &wssocket{ctx: context.Background(), ws: ws}
+			wsocket = &wssocket{ctx: context.Background(), ws: ws, rqsthdr: requestHeaders}
 			wsocket.SetCloseHandler(func(code int, text string) error {
 				return WSCloseHandler(ws, code, text)
 			})
@@ -107,7 +107,7 @@ func WSUpgrade(w http.ResponseWriter, r *http.Request, responseHeader http.Heade
 	if r.Method == "GET" {
 		if conn, upgrd := responseHeader.Get("Connection"), responseHeader.Get("Upgrade"); strings.Contains(conn, "Upgrade") && strings.Contains(upgrd, "websocket") {
 			var lasterr error
-			var ws WSocketDriver
+			var ws WSocketConn
 			for wn, wsupgrd := range wspgrades {
 				ws, err = wsupgrd(wn, w, r, responseHeader)
 				if err == nil && ws != nil {
@@ -136,7 +136,7 @@ func WSUpgrade(w http.ResponseWriter, r *http.Request, responseHeader http.Heade
 	return nil, nil
 }
 
-func WSPongHandler(ws WSocketDriver, appData string) (err error) {
+func WSPongHandler(ws WSocketConn, appData string) (err error) {
 	if ws != nil {
 		if pingh := ws.PingHandler(); pingh != nil {
 			err = pingh(appData)
@@ -145,7 +145,7 @@ func WSPongHandler(ws WSocketDriver, appData string) (err error) {
 	return
 }
 
-func WSPingHandler(ws WSocketDriver, appData string) (err error) {
+func WSPingHandler(ws WSocketConn, appData string) (err error) {
 	if ws != nil {
 		if pongh := ws.PongHandler(); pongh != nil {
 			err = pongh(appData)
@@ -154,7 +154,7 @@ func WSPingHandler(ws WSocketDriver, appData string) (err error) {
 	return
 }
 
-func WSCloseHandler(ws WSocketDriver, code int, text string) (err error) {
+func WSCloseHandler(ws WSocketConn, code int, text string) (err error) {
 	if ws != nil {
 		if clsh := ws.CloseHandler(); clsh != nil {
 			err = clsh(code, text)
@@ -163,13 +163,13 @@ func WSCloseHandler(ws WSocketDriver, code int, text string) (err error) {
 	return
 }
 
-type WSUpgradeFunc func(string, http.ResponseWriter, *http.Request, http.Header) (WSocketDriver, error)
+type WSUpgradeFunc func(string, http.ResponseWriter, *http.Request, http.Header) (WSocketConn, error)
 
 var wspgrades map[string]WSUpgradeFunc = map[string]WSUpgradeFunc{}
 
 var wsdialeurls map[string]WSDialUrlFunc = map[string]WSDialUrlFunc{}
 
-func RegisterWSUgrader(name string, wsupgrade WSUpgradeFunc) {
+func RegisterUgrader(name string, wsupgrade WSUpgradeFunc) {
 	if name != "" && wsupgrade != nil {
 		if _, ok := wspgrades[name]; !ok {
 			wspgrades[name] = wsupgrade
@@ -177,9 +177,9 @@ func RegisterWSUgrader(name string, wsupgrade WSUpgradeFunc) {
 	}
 }
 
-type WSDialUrlFunc func(string, url.URL, http.Header) (WSocketDriver, *http.Response, error)
+type WSDialUrlFunc func(string, url.URL, http.Header) (WSocketConn, *http.Response, error)
 
-func RegisterWSDialer(name string, wsdialurl WSDialUrlFunc) {
+func RegisterDialer(name string, wsdialurl WSDialUrlFunc) {
 	if name != "" && wsdialeurls != nil {
 		if _, ok := wsdialeurls[name]; !ok {
 			wsdialeurls[name] = wsdialurl
@@ -191,7 +191,7 @@ type wssocket struct {
 	url     *url.URL
 	ctx     context.Context
 	rqsthdr http.Header
-	ws      WSocketDriver
+	ws      WSocketConn
 }
 
 // Readers implements [WSSocket].
@@ -510,7 +510,7 @@ type WSWriter interface {
 	Print(a ...any) (err error)
 	Println(a ...any) (err error)
 	BPrint(a ...any) (err error)
-	WS() WSocketDriver
+	WS() WSocketConn
 	Close() error
 }
 
@@ -518,12 +518,12 @@ type WSReader interface {
 	MSGType() int
 	Read(p []byte) (n int, err error)
 	ReadRune() (r rune, size int, err error)
-	WS() WSocketDriver
+	WS() WSocketConn
 	Close() error
 }
 
 type wswriter struct {
-	ws     WSocketDriver
+	ws     WSocketConn
 	wtr    io.Writer
 	bufw   *bufio.Writer
 	msgtpe int
@@ -612,7 +612,7 @@ func (w *wswriter) Println(a ...any) (err error) {
 }
 
 // WS implements [WSWriter].
-func (w *wswriter) WS() WSocketDriver {
+func (w *wswriter) WS() WSocketConn {
 	return w.ws
 }
 
@@ -663,7 +663,7 @@ func (w *wswriter) WriteRunes(rns ...rune) (err error) {
 	return
 }
 
-func NextWSWriter(ws WSocketDriver, msgtype int) (wsr WSWriter, err error) {
+func NextWSWriter(ws WSocketConn, msgtype int) (wsr WSWriter, err error) {
 	if ws != nil {
 		wtr, wtrerr := ws.NextWriter(msgtype)
 		if err = wtrerr; err != nil {
@@ -674,16 +674,16 @@ func NextWSWriter(ws WSocketDriver, msgtype int) (wsr WSWriter, err error) {
 	return
 }
 
-func WSBinaryWriter(ws WSocketDriver) (wsr WSWriter, err error) {
+func WSBinaryWriter(ws WSocketConn) (wsr WSWriter, err error) {
 	return NextWSWriter(ws, BinaryMessage)
 }
 
-func WSTextWriter(ws WSocketDriver) (wsr WSWriter, err error) {
+func WSTextWriter(ws WSocketConn) (wsr WSWriter, err error) {
 	return NextWSWriter(ws, TextMessage)
 }
 
 type wsreader struct {
-	ws     WSocketDriver
+	ws     WSocketConn
 	rdr    io.Reader
 	bufr   *bufio.Reader
 	msgtpe int
@@ -719,7 +719,7 @@ func (w *wsreader) ReadRune() (r rune, size int, err error) {
 }
 
 // WS implements [WSReader].
-func (w *wsreader) WS() WSocketDriver {
+func (w *wsreader) WS() WSocketConn {
 	return w.ws
 }
 
@@ -742,7 +742,7 @@ func (w *wsreader) Close() (err error) {
 	return
 }
 
-func NextWSReader(ws WSocketDriver) (wsr WSReader, err error) {
+func NextWSReader(ws WSocketConn) (wsr WSReader, err error) {
 	if ws != nil {
 		msgtpe, rdr, rdrerr := ws.NextReader()
 		if err = rdrerr; err != nil {
