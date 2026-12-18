@@ -18,8 +18,6 @@ type ssecon interface {
 var BackgroundContext context.Context
 var BackgoundCancel context.CancelFunc
 
-type ServeSSEContextFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, ssn Session) error
-
 func UpgradeAndServeContext(ctx context.Context, w http.ResponseWriter, r *http.Request, srvsse ServeSSEContextFunc) (served bool, err error) {
 	accepts := r.Header.Get("Accept")
 	if served = accepts != "" && strings.Contains(accepts, "text/event-stream"); served {
