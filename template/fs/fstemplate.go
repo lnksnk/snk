@@ -238,36 +238,13 @@ func EvalTemplate[P any, M any](
 				}
 				var chkpth = rtfi.Root() + shortning.Encode(time.Now().UnixNano()) + rtext
 				rtfi = snkfs.GenFileInfo(chkpth, rtfi.Base(), 0, rtfi.IsDir(), time.Now())
-				/*ai := 0
-				var bfa []any
-				for ai < al {
-					if _, argsk := a[ai].(map[string]any); !argsk {
-						bfa = append(bfa, a[ai])
-						a = append(a[:ai], a[ai+1:]...)
-						al--
-						continue
-					}
-					ai++
-				}
-				var bfw snkio.BufferWriter
-				if bfw, err = snkio.WriterBuffer(bfa...); err != nil {
-					return
-				}
-				var bfr, _ = bfw.Reader()
-				f = snkfs.NewFile(snkfs.StatFileFunc(func() (snkfs.FileInfo, error) {
-					return rtfi, nil
-				}), bfr, bfr, snkio.CloseFunc(func() error {
-					bfw.Close()
-					bfr.Close()
-					return nil
-				}))*/
 			}
 		}
 	}
 
 	var tmplsrc, tmpltk = Template[P, M](nil), false
 
-	if cancache {
+	if cancache && rtfi != nil {
 		tmplsrc, tmpltk = templates.Load(rtfi.Path())
 		if tmpltk && al == 0 {
 			if tmplsrc.Valid(fstat) {
