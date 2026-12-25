@@ -82,6 +82,12 @@ type WSPrinter interface {
 func WSDial(url url.URL, requestHeaders http.Header) (wsocket WSocket, rw *http.Response, err error) {
 	var lasterr error
 	var ws WSocketConn
+	if requestHeaders == nil {
+		requestHeaders = http.Header{}
+	}
+	if requestHeaders.Get("User-Agent") == "" {
+		requestHeaders.Set("User-Agent", "Mozilla/5.0")
+	}
 	for wn, wsdial := range wsdialeurls {
 		ws, rw, err = wsdial(wn, url, requestHeaders)
 		if err == nil {
