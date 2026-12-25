@@ -31,13 +31,7 @@ func ServeHttp2(ln net.Listener, handler http.Handler) (err error) {
 
 func ServeHttp(ln net.Listener, handler http.Handler) (err error) {
 	defer ln.Close()
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			return err
-		}
-		go handleServe(conn, handler)
-	}
+	return http.Serve(ln, handler)
 }
 
 func handleServe(conn net.Conn, appHandler http.Handler) {
