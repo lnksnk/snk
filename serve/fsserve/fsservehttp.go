@@ -2,6 +2,7 @@ package fsserve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,13 +20,13 @@ import (
 )
 
 type ServerWS interface {
-	ServeWS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error)
+	ServeWS(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket, a ...any) (err error)
 }
 
-type ServeWSFunc func(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error)
+type ServeWSFunc func(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket, a ...any) (err error)
 
-func (sws ServeWSFunc) ServeWS(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error) {
-	return sws(fsstat, fsopen, path, params, ua, w, r, ws)
+func (sws ServeWSFunc) ServeWS(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket, a ...any) (err error) {
+	return sws(fi, fsstat, fsopen, path, params, ua, w, r, ws, a...)
 }
 
 type ServeSSE interface {
@@ -183,7 +184,7 @@ func ServeHttp(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, pathnotfound 
 		})
 	}
 	if srvws == nil {
-		srvws = ServeWSFunc(func(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket) (err error) {
+		srvws = ServeWSFunc(func(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, params parameters.Parameters, ua useragent.UserAgent, w http.ResponseWriter, r *http.Request, ws ws.WSocket, a ...any) (err error) {
 			return fmt.Errorf("websockets not supported")
 		})
 	}
@@ -224,8 +225,11 @@ func (hs *HttpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var path = r.URL.Path
 	var mimeinfo = mime.ExtMimeInfo(path)
 	if fsstat, fsopen, srvws, srvsse, pathnotfound, utf8exts, UTF8Exts := hs.fsstat, hs.fsopen, hs.ServerWS, hs.ServeSSE, hs.pathnotfound, hs.utf8exts, hs.UTF8Exts; fsstat != nil && fsopen != nil {
-
+		var fi fs.FileInfo
 		var served, err = false, error(nil)
+		if fi, err = fsstat.Stat(path); fi != nil {
+
+		}
 		defer func() {
 			if x := recover(); x != nil {
 				if xs, xsk := x.(string); xsk {
@@ -241,23 +245,27 @@ func (hs *HttpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if flsr, _ := w.(http.Flusher); flsr != nil {
+				//Check tha writer is not Hijacked
+				if _, err := w.Write(nil); errors.Is(err, http.ErrHijacked) {
+					return
+				}
 				flsr.Flush()
 			}
 		}()
 		var ua = mainua.Parse(r.UserAgent())
+
 		if ua.IsBot() {
 			w.Header().Set("Content-Length", "0")
 			return
 		}
-		if served, err = serveWsSse(fsstat, fsopen, path, ua, srvws, srvsse, w, r); served {
-			return
-		}
 		var params, _ = parameters.HTTPRequestParameters(r)
 		defer params.ClearAll()
+		if served, err = serveWsSse(fi, fsstat, fsopen, path, ua, srvws, srvsse, w, params, r, pathnotfound, utf8exts); served {
+			return
+		}
 		w.Header().Set("Content-Type", mimeinfo.Mimetype())
 		srvstd, srvutf, srvmdia := hs.ServeSTD, hs.ServeUTF, hs.ServeMEDIA
-		var fi fs.FileInfo
-		if fi, err = fsstat.Stat(path); fi != nil {
+		if fi != nil {
 			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 			w.Header().Set("Pragma", "no-cache")
 			w.Header().Set("Expires", "0")
@@ -302,12 +310,25 @@ func (hs *HttpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", "0")
 }
 
-func serveWsSse(fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, ua useragent.UserAgent, srvws ServerWS, srvsse ServeSSE, w http.ResponseWriter, r *http.Request) (served bool, err error) {
-	var params = parameters.NewParameters()
-	defer params.ClearAll()
+func serveWsSse(fi fs.FileInfo, fsstat fs.StatFileSystem, fsopen fs.OpenFileSystem, path string, ua useragent.UserAgent, srvws ServerWS, srvsse ServeSSE, w http.ResponseWriter, params parameters.Parameters, r *http.Request, pathnotfound func(string), utf8exts []string) (served bool, err error) {
+	if fi != nil && fi.IsDir() {
+		for _, ext := range utf8exts {
+			if fi, err = fsstat.Stat(path + "index" + ext); fi == nil {
+				pathnotfound(path + "index" + ext)
+				continue
+			}
+			path += "index" + ext
+			goto servews
+		}
+		return
+	}
+
+servews:
+	//var params = parameters.NewParameters()
+	//defer params.ClearAll()
 	parameters.LoadParametersFromUrlValues(params, r.URL.Query())
-	if served, err = websocket.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSocket) error {
-		return srvws.ServeWS(fsstat, fsopen, path, params, ua, w, r, ws)
+	if served, err = websocket.UpgradeAndServeContext(r.Context(), w, r, func(ctx context.Context, w http.ResponseWriter, r *http.Request, ws ws.WSocket, a ...any) error {
+		return srvws.ServeWS(fi, fsstat, fsopen, path, params, ua, w, r, ws, a...)
 	}); served {
 		return
 	}
