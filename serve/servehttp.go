@@ -232,7 +232,7 @@ func (hs *HttpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if flsr, _ := w.(http.Flusher); flsr != nil {
-				//Check tha writer is not Hijacked
+				//Check that writer is not Hijacked
 				if _, err := w.Write(nil); errors.Is(err, http.ErrHijacked) {
 					return
 				}
